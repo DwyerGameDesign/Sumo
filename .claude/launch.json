@@ -2,6 +2,7 @@
   "version": "0.0.1",
   "configurations": [
     { "name": "sumo", "runtimeExecutable": "python", "runtimeArgs": ["-m", "http.server", "8743"], "port": 8743 },
-    { "name": "sumo-alt", "runtimeExecutable": "python", "runtimeArgs": ["-m", "http.server", "8761"], "port": 8761, "autoPort": false }
+    { "name": "sumo-alt", "runtimeExecutable": "python", "runtimeArgs": ["-m", "http.server", "8761"], "port": 8761, "autoPort": false },
+    { "name": "sumo-dev", "runtimeExecutable": "python", "runtimeArgs": ["-m", "http.server", "8792"], "port": 8792, "autoPort": false }
   ]
 }

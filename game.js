@@ -244,11 +244,12 @@ function onDown(p) {
   if (sc === 'tachiai' && TA.phase === 'wait' && TA.t > .6) { TA.phase = 'swing'; TA.st = G.now; SFX.thud(); }
   else if (sc === 'bout') {
     if (P.stUntil > G.now && P.st === 'stagger') return;
+    if (cueing()) return; // the needle has not gone yet
     if (O.st === 'grabbing') { gripTap(); return; }
     if (G.spirit >= 100 && inSeal(p)) { if (O.st === 'open') startThrow(); else return; }
     // open: read the needle now; a quick release thrusts, holding on turns into a shove
     if (O.st === 'open' && O.str && O.sh == null) { O.str.pending = true; O.str.pressU = O.str.u; }
-  } else if (sc === 'throw') throwTap();
+  } else if (sc === 'throw' && !cueing()) throwTap();
 }
 function onUp() {
   if (G.scene === 'tachiai' && TA.phase === 'swing') tachiaiRelease();
@@ -270,7 +271,7 @@ function onTap(p) {
 function onSwipe(d) {
   if (G.scene !== 'bout' || G.trans) return;
   if (P.st === 'stagger' && P.stUntil > G.now) return;
-  if (O.st === 'grabbing') return;
+  if (O.st === 'grabbing' || cueing()) return;
   if (O.str) O.str.pending = false;
   if (O.st === 'open' && d === 'U') return; // the shove is a hold-and-release meter now
   if (d === 'L' || d === 'R') { P.dodge = { dir: d, t: G.now }; setP('dodge', .42); SFX.whoosh(); }
@@ -281,7 +282,7 @@ function onSwipe(d) {
 // ───────────────────────────────── scenes
 function go(fn) { G.trans = { t0: G.now, dur: .55, fn, done: false }; }
 function startIntro() {
-  G.scene = 'intro'; G.st = G.now; G.pos = 0; G.spirit = Math.min(G.spirit, 0); G.fx = []; G.pops = []; G.hint = null;
+  G.scene = 'intro'; G.st = G.now; G.pos = 0; G.spirit = Math.min(G.spirit, 0); G.fx = []; G.pops = []; G.hint = null; G.cue = null;
   G.bout = { perfect: 0, hits: 0, atkCount: 0 };
   O = { st: 'idle', t: 0, dur: 1, hitT: -9, shoveT: -9, guardT: -9, chain: 0 }; P = { st: 'idle', stUntil: 0, thrustT: -9, side: 1, dodge: null, duck: null };
   pluck(0, .5); pluck(4, .4, .25); pluck(7, .35, .5);
@@ -306,11 +307,19 @@ function toIdle(d) { O.st = 'idle'; O.t = 0; O.dur = d ?? rnd(...OPPd().idle); O
 function toOpen() {
   O.st = 'open'; O.t = 0; O.dur = OPPd().open; O.chain = 0; O.sh = null;
   O.str = { left: 3, u: 0, dir: 1, spd: OPPd().thrustSpd, pending: false, pressU: 0, flash: null };
+  cue('open');
   if (G.spirit >= 100) teach('seal', 'tap the red seal — throw him'); else teach('open', 'tap in the black · hold for a shove');
 }
 function toRecover(d = .5) { O.st = 'recover'; O.t = 0; O.dur = d; O.sh = null; if (O.str) O.str.pending = false; }
 const pingPong = (m, dt) => { m.u += m.dir * m.spd * dt; if (m.u > 1) { m.u = 2 - m.u; m.dir = -1; } else if (m.u < 0) { m.u = -m.u; m.dir = 1; } };
 function gradeThrust(u) { const d = Math.abs(u - .5); return d < TZ.black ? 'perfect' : d < TZ.grey ? 'good' : 'glance'; }
+// meter cue: a short beat before a meter runs. The bar paints on, the needle waits and quivers,
+// the world slows and the view leans in on him; then the needle goes. Counted in real time.
+const CUE_T = .8;
+function cue(kind) { G.cue = { kind, t0: G.real || 0 }; }
+function cueP() { return G.cue ? Math.min(1, ((G.real || 0) - G.cue.t0) / CUE_T) : 1; }
+function cueEnv() { const p = cueP(); return G.cue ? (p < .25 ? Math.sin(p / .25 * Math.PI / 2) : p > .82 ? 1 - (p - .82) / .18 : 1) : 0; } // ease in, hold, ease out
+function cueing(kind) { return !!G.cue && (!kind || G.cue.kind === kind); }
 function teach(key, text) { if (G.seen.has(key)) return; G.seen.add(key); G.hint = { t: G.now, text }; } // each instruction shows once
 
 function startAttack(fast) {
@@ -338,7 +347,7 @@ function resolveImpact() {
     if (d && dt < .5) { O.whiff = true; O.dur = .3; O.q = dt < .24 ? 'perfect' : 'good'; SFX.whoosh(); }
     else {
       const g = op.grip;
-      O.st = 'grabbing'; O.t = 0; O.grip = { u: 0, dir: 1, spd: g.spd, zone: g.zone, c: rnd(.25, .75), hits: 0, lastT: -9, flash: null };
+      O.st = 'grabbing'; O.t = 0; O.grip = { u: 0, dir: 1, spd: g.spd, zone: g.zone, c: rnd(.25, .75), hits: 0, lastT: -9, flash: null }; cue('grip');
       P.st = 'locked'; P.stUntil = G.now + GRIP_T + .5; SFX.thud(); teach('grip', 'he has your belt — tap in the black'); pop('caught', 'pl');
     }
   }
@@ -418,7 +427,7 @@ const KIMARITE = { thrust: ['Tsukidashi', 'thrust out'], shove: ['Oshidashi', 'p
 function endBout(win) {
   G.pos = Math.max(-1, Math.min(1, G.pos));
   G.scene = 'result'; RS = { win, t0: G.now, km: KIMARITE[win ? G.lastMove || 'tachiai' : G.lastBy || 'charge'], stamped: false };
-  G.hint = null; G.pops = [];
+  G.hint = null; G.pops = []; G.cue = null;
   if (win) { G.total.wins++; G.total.perfect += G.bout.perfect; } G.total.hits += G.bout.hits;
   SFX.drum(1.3); if (win) { SFX.gong(); } else { SFX.drum(.8, .3); }
 }
@@ -432,7 +441,7 @@ function nextAfterResult() {
 
 // throw: two-tap swing meter (power, then accuracy)
 function startThrow() {
-  G.scene = 'throw'; TH = { phase: 'power', u: -.1, power: null, t: 0 }; teach('throw', 'tap for power · tap again in the black');
+  G.scene = 'throw'; TH = { phase: 'power', u: -.1, power: null, t: 0 }; cue('throw'); teach('throw', 'tap for power · tap again in the black');
   SFX.seal(); pluck(5); buzz(20);
 }
 function throwTap() {
@@ -456,6 +465,9 @@ function pop(text, at = 'opp', big = false) { G.pops = [{ text, at, big, t0: G.n
 
 // ───────────────────────────────── update
 function update(dt) {
+  G.real = (G.real || 0) + dt;
+  if (G.cue && cueP() >= 1) { G.cue = null; pluck(6, .35); buzz(12); }
+  if (G.cue) dt *= 1 - .7 * cueEnv(); // slow-motion, easing in and out
   G.now += dt;
   if (G.shake > 0) G.shake = Math.max(0, G.shake - dt * 40);
   if (G.trans && !G.trans.done && G.now - G.trans.t0 > G.trans.dur / 2) { G.trans.done = true; G.trans.fn(); }
@@ -470,7 +482,7 @@ function update(dt) {
     if (TA.phase === 'clash' && TA.t > .75) startBout();
   }
   if (sc === 'bout') updBout(dt);
-  if (sc === 'throw') {
+  if (sc === 'throw' && !cueing('throw')) {
     TH.t += dt;
     if (TH.phase === 'power') { TH.u += dt * 1.25; if (TH.u > 1.09) { TH.power = TH.u; finishThrow(0, 'overreached'); } }
     else if (TH.phase === 'acc') { TH.u -= dt * 1.5; if (TH.u < -.1) finishThrow(.2, 'off balance'); }
@@ -493,12 +505,14 @@ function updBout(dt) {
       if (O.t >= O.dur) { if (O.whiff || O.braced) defended(O.q); else toIdle(); }
       break;
     case 'grabbing':
+      if (cueing('grip')) { O.t -= dt; break; } // he holds still while the meter appears
       G.pos -= dt * .05;
       if (O.grip) pingPong(O.grip, dt);
       if (O.t > GRIP_T) { P.st = 'stagger'; P.stUntil = G.now + .5; playerHit(OPPd().dmg * 1.1, 'grab'); pop('forced', 'pl'); if (G.scene === 'bout') toIdle(); G.hint = null; }
       else if (G.pos <= -1) checkEnd();
       break;
     case 'open': {
+      if (cueing('open')) { O.t -= dt; break; } // the window does not start until the needle goes
       const ts = O.str;
       if (ts && ts.pending && holding() && G.now - inp.t0 > .2) { ts.pending = false; O.sh = 0; } // held: switch to the shove gauge
       if (O.sh != null) { O.t -= dt; O.sh += dt * 1.3; if (O.sh > 1.09) fireShove(); break; } // window waits while you gather
@@ -569,6 +583,8 @@ function render() {
   if (sc === 'loading' || !SPR.pl || !SPR.opp || G.loading) { drawLoading(); drawTrans(); return; }
   const sh = G.shake, sx = sh ? (Math.sin(tq * 91) * sh * .6) : 0, sy = sh ? Math.cos(tq * 77) * sh * .4 : 0;
   ctx.save(); ctx.translate(sx, sy);
+  const zc = cueEnv();
+  if (zc) { const z = 1 + .07 * zc, fx = LAY.oppX, fy = LAY.oppFoot - 330; ctx.translate(fx, fy); ctx.scale(z, z); ctx.translate(-fx, -fy); }
 
   const inRing = sc === 'intro' || sc === 'tachiai' || sc === 'bout' || sc === 'throw' || sc === 'result';
   const shift = G.pos * 95;
@@ -666,23 +682,30 @@ function drawHUD() {
 }
 
 // strike meters during the bout: thrust needle / shove gauge in the opening, grip break when held
-function needle(u, y) { const x = bx(u); ctx.strokeStyle = `rgba(${INK},.95)`; ctx.lineCap = 'round'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(x, y + 24); ctx.lineTo(x, y + 56); ctx.stroke(); }
+function sprIn(s, x, y) { const r = Math.min(1, cueP() / .4); if (r >= 1) return spr(s, x, y); ctx.drawImage(s.c, 0, 0, s.c.width * r, s.c.height, x, y, s.w * r, s.h); }
+function needle(u, y) {
+  const p = cueP(), a = G.cue ? Math.max(0, Math.min(1, (p - .3) / .2)) : 1; if (!a) return;
+  const q = G.cue ? Math.max(0, (p - .55) / .45) : 0, x = bx(u) + (q ? Math.sin(G.real * 70) * 1.6 * q : 0);
+  if (q) blot(ctx, x, y + 40, 5 + 9 * q, .22 * q, 0, 1, 41); // ink gathering at the needle: it is about to go
+  ctx.globalAlpha = a; needleAt(x, y); ctx.globalAlpha = 1;
+}
+function needleAt(x, y) { ctx.strokeStyle = `rgba(${INK},.95)`; ctx.lineCap = 'round'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(x, y + 24); ctx.lineTo(x, y + 56); ctx.stroke(); }
 const stripWash = y => { paperWash(W / 2, y + 40, 270, 38, .98); paperWash(W / 2, y + 40, 230, 26, .95); }; // a slim band, just enough to lift the bar off the figure
 function drawStrike() {
   if (G.scene !== 'bout') return;
   const y = LAY.barY;
   if (O.st === 'open' && O.str) {
     stripWash(y);
-    if (O.sh != null) { spr(ST.sbar, 0, y); needle(Math.min(1.09, O.sh), y); }
-    else { spr(ST.tbar, 0, y); needle(O.str.u, y); }
+    if (O.sh != null) { sprIn(ST.sbar, 0, y); needle(Math.min(1.09, O.sh), y); }
+    else { sprIn(ST.tbar, 0, y); needle(O.str.u, y); }
   } else if (O.st === 'grabbing' && O.grip) {
     const g = O.grip, left = Math.max(0, GRIP_T - O.t);
     stripWash(y);
-    spr(ST.gbar, 0, y);
+    sprIn(ST.gbar, 0, y);
     const x0 = bx(g.c - g.zone / 2), x1 = bx(g.c + g.zone / 2);
-    ctx.lineCap = 'butt';
+    ctx.lineCap = 'butt'; ctx.globalAlpha = Math.min(1, cueP() / .4);
     ctx.strokeStyle = `rgba(${INK},.3)`; ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(x0 - 10, y + 40); ctx.lineTo(x1 + 10, y + 40); ctx.stroke();
-    ctx.strokeStyle = `rgba(${INK},.92)`; ctx.lineWidth = 16; ctx.beginPath(); ctx.moveTo(x0, y + 40); ctx.lineTo(x1, y + 40); ctx.stroke();
+    ctx.strokeStyle = `rgba(${INK},.92)`; ctx.lineWidth = 16; ctx.beginPath(); ctx.moveTo(x0, y + 40); ctx.lineTo(x1, y + 40); ctx.stroke(); ctx.globalAlpha = 1;
     needle(g.u, y);
     // time left: one hairline under the bar that shortens
     ctx.strokeStyle = `rgba(${INK},.35)`; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(bx(.5 - .5 * left / GRIP_T), y + 64); ctx.lineTo(bx(.5 + .5 * left / GRIP_T), y + 64); ctx.stroke();
@@ -706,7 +729,7 @@ function drawTachiai() {
 }
 function drawThrow() {
   stripWash(LAY.barY);
-  spr(ST.bar, 0, LAY.barY);
+  sprIn(ST.bar, 0, LAY.barY);
   if (TH.power != null) blot(ctx, bx(Math.min(1.09, TH.power)), LAY.barY + 40, 6, .7, 0, 1, 9);
   if (TH.phase !== 'done') needle(Math.max(-.1, Math.min(1.09, TH.u)), LAY.barY);
 }
