@@ -12,11 +12,11 @@ let BG = null, SPR = { opp: null, pl: null }, ST = {};
 // how hard he leans on you every second, and what a miss costs you
 const OPPS = [
   { name: 'Iwayama', kanji: '岩山', line: 'the rock that does not move', look: { mawashi: PIG.moss, seed: 3, w: 1.05, belly: 1.1, head: 1, tone: 1, brow: 1 }, weight: 1,
-    chart: { n: [4, 5], gap: .78, rest: 1.25, life: 1.5, swingSpd: 1, pushRate: .012, dmg: .05, mix: { ring: 5, swipe: 3, swing: 1 } }, tip: ['Tap as the ring closes.', 'Swipe where the brush points.'] },
+    chart: { n: [4, 5], gap: .78, rest: 1.25, life: 1.5, throwSpd: 1.5, pushRate: .012, dmg: .05, mix: { ring: 5, swipe: 3 } }, tip: ['Tap as the ring closes.', 'Swipe where the brush points.'] },
   { name: 'Kurokumo', kanji: '黒雲', line: 'a black cloud that swallows the sun', look: { mawashi: PIG.murasaki, seed: 7, w: .98, belly: 1, head: .95, tone: 1.35, brow: 1.35, beard: true }, weight: 1.15,
-    chart: { n: [4, 6], gap: .62, rest: 1.05, life: 1.32, swingSpd: 1.3, pushRate: .02, dmg: .065, mix: { ring: 4, swipe: 3, swing: 2, hold: 2, drag: 2 } }, tip: ['Hold until the ink is gone.', 'Follow his stroke.'] },
+    chart: { n: [4, 6], gap: .62, rest: 1.05, life: 1.32, throwSpd: 1.8, pushRate: .02, dmg: .065, mix: { ring: 4, swipe: 3, hold: 2, drag: 2 } }, tip: ['Hold until the ink is gone.', 'Follow his stroke.'] },
   { name: 'Ōarashi', kanji: '大嵐', line: 'the great storm off the northern sea', look: { mawashi: PIG.prussian, seed: 11, w: 1.12, belly: 1.15, head: 1.08, tone: 1.15, brow: 1.6, scar: true, wild: true, beard: true }, weight: 1.3,
-    chart: { n: [5, 7], gap: .5, rest: .85, life: 1.15, swingSpd: 1.6, pushRate: .028, dmg: .08, mix: { ring: 4, swipe: 3, swing: 2, hold: 2, drag: 3 } }, tip: ['A storm of marks.', 'Keep your count.'] },
+    chart: { n: [5, 7], gap: .5, rest: .85, life: 1.15, throwSpd: 2.1, pushRate: .028, dmg: .08, mix: { ring: 4, swipe: 3, hold: 2, drag: 3 } }, tip: ['A storm of marks.', 'Keep your count.'] },
 ];
 const PLAYER_LOOK = { mawashi: PIG.kaki, seed: 21, w: .92, belly: .95, head: .95, tone: .85, brow: 1 };
 
@@ -103,7 +103,6 @@ function buildStatic() {
   ST.slash = bake(560, 200, K, L => { reseed(77); st(L, [[10, 150], [260, 95], [550, 60]], { w: 70, tone: TONE.jiao, dry: .62, prof: 'nail' }); });
   ST.shadow = bake(320, 60, K, L => mass(L.wet, ellipsePts(160, 30, 140, 16, 20), TONE.qing * 1.3, 4, 2));
   ST.bar = bake(W, 80, K, L => throwBar(L));
-  ST.tbar = bake(W, 80, K, L => thrustBar(L));
   ST.oseal = OPPS.map(o => sealSprite(o.kanji[0], 120));
   ST.seals = { 投: sealSprite('投', 88), 勝: sealSprite('勝', 150), 負: sealSprite('負', 150), 墨: sealSprite('墨', 70) };
   printFor(G.oi);
@@ -160,20 +159,13 @@ function dohyo(L) {
 }
 
 const BX0 = 70, BX1 = 470, bx = u => BX0 + u * (BX1 - BX0);
-function throwBar(L) {
-  st(L, [[bx(-.1), 40], [bx(1), 40]], { w: 8, tone: TONE.dan, dry: .5, prof: 'even' });
-  for (let i = 0; i < 5; i++) { const x = bx(1) + i * 7; st(L, [[x, 30], [x + 5, 50]], { w: 3, tone: TONE.jiao, dry: .4, prof: 'tip' }); }
-  st(L, [[bx(-.01), 40], [bx(.13), 40]], { w: 12, tone: TONE.zhong, dry: .3, prof: 'even' });
-  st(L, [[bx(.035), 40], [bx(.085), 40]], { w: 16, tone: TONE.jiao, dry: .15, prof: 'even', wet: .3 });
-  st(L, [[bx(.6), 30], [bx(.6), 50]], { w: 3, tone: TONE.zhong, dry: .3, prof: 'tip' });
-}
-// meter zones — shared by the strike meters and their sprites
-const TZ = { black: .05, grey: .16 }, SZ = { b0: .78, b1: .9, g0: .6, g1: 1 };
+// the throw meter: one track, a tight black zone inside a thin grey margin. Tap as the needle crosses the black.
+const TZ = { c: .72, black: .035, grey: .085 };
 function barEnds(L, u0, u1) { for (const u of [u0, u1]) st(L, [[bx(u), 28], [bx(u) + 1, 52]], { w: 4, tone: TONE.nong, dry: .3, prof: 'tip' }); }
-function thrustBar(L) { // centred black: tap as the needle crosses it
+function throwBar(L) {
   st(L, [[bx(0), 40], [bx(1), 40]], { w: 8, tone: TONE.dan, dry: .5, prof: 'even' });
-  st(L, [[bx(.5 - TZ.grey), 40], [bx(.5 + TZ.grey), 40]], { w: 12, tone: TONE.zhong, dry: .3, prof: 'even' });
-  st(L, [[bx(.5 - TZ.black), 40], [bx(.5 + TZ.black), 40]], { w: 16, tone: TONE.jiao, dry: .15, prof: 'even', wet: .3 });
+  st(L, [[bx(TZ.c - TZ.grey), 40], [bx(TZ.c + TZ.grey), 40]], { w: 12, tone: TONE.zhong, dry: .3, prof: 'even' });
+  st(L, [[bx(TZ.c - TZ.black), 40], [bx(TZ.c + TZ.black), 40]], { w: 18, tone: TONE.jiao, dry: .1, prof: 'even', wet: .3 });
   barEnds(L, 0, 1);
 }
 
@@ -375,24 +367,26 @@ function nextAfterResult() {
   } else { G.spirit = 0; go(startIntro); }
 }
 
-// throw: the red seal opens a two-tap swing meter (power, then accuracy)
+// throw: the red seal opens a swing meter. The needle sweeps back and forth; tap it in the black.
+// Two passes there and back, then he slips your grip.
+const THROW_SWEEPS = 4;
 function startThrow() {
-  G.scene = 'throw'; notesClear(); TH = { phase: 'power', u: -.1, power: null, t: 0 }; cue('throw'); teach('throw', 'tap for power · tap again in the black');
+  G.scene = 'throw'; notesClear(); TH = { phase: 'aim', u: 0, dir: 1, spd: OPPd().chart.throwSpd, sweeps: 0, t: 0 }; cue('throw'); teach('throw', 'tap as the needle crosses the black');
   SFX.seal(); pluck(5); buzz(20);
 }
 function throwTap() {
-  if (TH.phase === 'power') { TH.power = TH.u; TH.phase = 'acc'; SFX.thud(); if (TH.u > 1) finishThrow(0, 'overreached'); }
-  else if (TH.phase === 'acc') { const d = Math.abs(TH.u - .06); finishThrow(d < .025 ? 1 : d < .07 ? .7 : .2, d < .025 ? 'perfect' : d < .07 ? 'clean' : 'off balance'); }
+  if (TH.phase !== 'aim') return;
+  const d = Math.abs(TH.u - TZ.c); TH.hitU = TH.u;
+  finishThrow(d < TZ.black ? 1 : d < TZ.grey ? .7 : .2, d < TZ.black ? 'perfect' : d < TZ.grey ? 'clean' : 'off balance');
 }
-function finishThrow(acc, word) {
-  TH.phase = 'done'; TH.t = 0;
-  const q = Math.max(0, Math.min(1, TH.power ?? 0)) * acc; TH.q = q; G.spirit = 0; G.hint = null;
+function finishThrow(q, word) {
+  TH.phase = 'done'; TH.t = 0; TH.q = q; TH.word = word; G.spirit = 0; G.hint = null;
   const [cx, cy] = contact();
   if (q >= .5) {
-    G.pos += .3 + q * .85; G.lastMove = 'throw'; G.lastHitT = G.now; if (acc === 1) G.bout.perfect++;
+    G.pos += .3 + q * .85; G.lastMove = 'throw'; G.lastHitT = G.now; if (q === 1) G.bout.perfect++;
     pop(word === 'perfect' ? 'uwatenage' : 'thrown', 'opp', true); SFX.drum(1.4); SFX.whoosh(); G.shake = 16; buzz(80);
     addFx({ type: 'slash', x: cx, y: cy - 20, rot: .5, sc: .8, dur: 1 });
-  } else { G.pos -= .1; G.lastBy = 'slip'; G.lastMissT = G.now; G.combo = 0; pop(word === 'overreached' ? 'overreach' : 'slipped', 'pl'); SFX.thud(); }
+  } else { G.pos -= .1; G.lastBy = 'slip'; G.lastMissT = G.now; G.combo = 0; pop(word === 'hesitated' ? 'too slow' : 'slipped', 'pl'); SFX.thud(); }
 }
 
 // ───────────────────────────────── effects
@@ -429,8 +423,7 @@ function update(dt) {
     notesUpdate(dt); // only lets the last result words fade
     if (!cueing('throw')) {
       TH.t += dt;
-      if (TH.phase === 'power') { TH.u += dt * 1.25; if (TH.u > 1.09) { TH.power = TH.u; finishThrow(0, 'overreached'); } }
-      else if (TH.phase === 'acc') { TH.u -= dt * 1.5; if (TH.u < -.1) finishThrow(.2, 'off balance'); }
+      if (TH.phase === 'aim') { const d0 = TH.dir; pingPong(TH, dt); if (TH.dir !== d0 && ++TH.sweeps >= THROW_SWEEPS) finishThrow(.2, 'hesitated'); }
       else if (TH.phase === 'done' && TH.t > .7) { G.scene = 'bout'; if (G.pos >= 1 || G.pos <= -1) checkEnd(); else notesResume(); }
     }
   }
@@ -697,8 +690,8 @@ const stripWash = y => { paperWash(W / 2, y + 40, 270, 38, .98); paperWash(W / 2
 function drawThrow() {
   stripWash(LAY.barY);
   sprIn(ST.bar, 0, LAY.barY);
-  if (TH.power != null) blot(ctx, bx(Math.min(1.09, TH.power)), LAY.barY + 40, 6, .7, 0, 1, 9);
-  if (TH.phase !== 'done') needle(Math.max(-.1, Math.min(1.09, TH.u)), LAY.barY);
+  if (TH.phase === 'done' && TH.hitU != null) blot(ctx, bx(TH.hitU), LAY.barY + 40, 7, .75, 0, 1, 9); // where you struck
+  if (TH.phase !== 'done') needle(TH.u, LAY.barY);
 }
 
 function drawLoading() {
@@ -897,14 +890,13 @@ function drawHowto() {
   txt('Play a phrase of marks below; then watch it land above.', 36, 70, 20, { align: 'left', a: .85 });
   const L = [
     ['Ring', 'Tap as the closing ring meets the mark.'],
-    ['Needle', 'Tap as the needle crosses the black.'],
     ['Brush', 'Swipe the way the brush points, before it fades.'],
     ['Hold', 'Press as it closes, and hold until the ink is gone.'],
     ['Stroke', 'Press as it closes, then drag along the stroke.'],
   ];
   let y = 130;
   for (const [h, d] of L) { txt(h, 36, y, 25, { align: 'left', italic: false, weight: 600, mark: true }); y += 28; y = wrap(d, 36, y, W - 90, 20) + 34; }
-  y = wrap('A clean phrase drives him a step back across the ring. Miss even one mark and he drives you back hard. Every clash pushes harder than the last. Land enough and the red seal appears: tap it to throw him.', 36, y + 4, W - 80, 20);
+  y = wrap('A clean phrase drives him a step back across the ring. Miss even one mark and he drives you back hard. Every clash pushes harder than the last. Land enough and the red seal appears: tap it, then tap as the needle crosses the black to throw him.', 36, y + 4, W - 80, 20);
   txt('tap to begin', W / 2, H - 50, 24, { a: .55 + .35 * Math.sin(G.now * 2.5) });
 }
 function wrap(s, x, y, maxW, size) {

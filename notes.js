@@ -1,6 +1,6 @@
 // notes.js — the input field: a stream of brush prompts in the lower half of the scroll.
 // Each mark you land drives him back across the ring above; each one you miss gives ground.
-// Types: ring (tap as it closes) · swing (tap the needle in the black) · swipe (the way the brush points)
+// Types: ring (tap as it closes) · swipe (the way the brush points)
 //        hold (press and keep pressing until it fades) · drag (follow the stroke) · seal (the throw).
 'use strict';
 
@@ -24,20 +24,20 @@ function buildPhrase() {
   for (let i = 0; i < n; i++) {
     const type = pickW(c.mix);
     N.queue.push({ at, type, num: i + 1 });
-    at += c.gap * (type === 'swing' || type === 'hold' ? 1.45 : type === 'drag' ? 1.6 : 1);
+    at += c.gap * (type === 'hold' ? 1.45 : type === 'drag' ? 1.6 : 1);
   }
   G.ph.len = n; G.ph.built = true; G.ph.builtT = G.now; SFX.clack();
 }
 function place(type) {
   const F = field(), live = G.notes.filter(n => n.state !== 'done');
-  const wx = type === 'swing' ? 150 : 0, sealOn = G.notes.some(n => n.type === 'seal');
+  const sealOn = G.notes.some(n => n.type === 'seal');
   for (let tries = 0; tries < 16; tries++) {
     let x, y;
     if (N.last && tries < 10) { const a = Math.random() * Math.PI * 2, d = rnd(120, 180); x = N.last[0] + Math.cos(a) * d; y = N.last[1] + Math.sin(a) * d; }
     else { x = rnd(F.x0, F.x1); y = rnd(F.y0, F.y1); }
-    x = clamp(x, F.x0 + wx, F.x1 - wx); y = clamp(y, F.y0, F.y1);
+    x = clamp(x, F.x0, F.x1); y = clamp(y, F.y0, F.y1);
     if (sealOn && Math.hypot(x - LAY.seal.x, y - LAY.seal.y) < 130) continue;
-    if (live.every(n => Math.hypot(n.x - x, n.y - y) > (n.type === 'swing' || type === 'swing' ? 150 : 108) && (n.type !== 'drag' || Math.hypot(n.x2 - x, n.y2 - y) > 90))) return [x, y];
+    if (live.every(n => Math.hypot(n.x - x, n.y - y) > 108 && (n.type !== 'drag' || Math.hypot(n.x2 - x, n.y2 - y) > 90))) return [x, y];
   }
   return null;
 }
@@ -47,7 +47,6 @@ function spawn(q) {
   const n = { id: ++N.id, type: q.type, num: q.num, x, y, t0: G.now, tHit: G.now + A, A, state: 'live' };
   if (q.type === 'ring') n.end = n.tHit + NQ.ring[1];
   if (q.type === 'hold') { n.dur = rnd(.55, .85); n.end = n.tHit + NQ.press[1]; }
-  if (q.type === 'swing') { n.u = 0; n.dir = 1; n.spd = c.swingSpd; n.tHit = G.now + .25; n.end = G.now + A * 1.6 + .8; }
   if (q.type === 'swipe') { n.dk = pick(Object.keys(DIRS)); n.ang = DIRS[n.dk]; n.tHit = G.now + .15; n.end = G.now + A * 1.15; }
   if (q.type === 'drag') {
     const F = field(); let ok = false;
@@ -56,7 +55,7 @@ function spawn(q) {
     n.len = Math.hypot(n.x2 - x, n.y2 - y); n.prog = 0; n.dev = 0; n.end = n.tHit + NQ.press[1]; n.dragT = n.len / 260 + .55;
   }
   G.notes.push(n); N.last = [n.type === 'drag' ? n.x2 : x, n.type === 'drag' ? n.y2 : y];
-  teach('n_' + n.type, { ring: 'tap as the ring closes on the mark', swing: 'tap as the needle crosses the black', swipe: 'swipe the way the brush points', hold: 'press as it closes — and keep holding', drag: 'press as it closes, then follow the stroke' }[n.type]);
+  teach('n_' + n.type, { ring: 'tap as the ring closes on the mark', swipe: 'swipe the way the brush points', hold: 'press as it closes — and keep holding', drag: 'press as it closes, then follow the stroke' }[n.type]);
   return true;
 }
 
@@ -72,7 +71,6 @@ function notesUpdate(dt) {
   }
   for (const n of G.notes) {
     if (n.state === 'done') continue;
-    if (n.type === 'swing') pingPong(n, dt);
     if (n.held && n.type === 'hold' && (n0 - n.pressT) / n.dur >= 1) { judge(n, n.pressQ); continue; }
     if (n.held && n.type === 'drag' && n0 - n.pressT > n.dragT) { judge(n, 'miss'); continue; }
     if (!n.held && n0 > n.end) judge(n, 'miss');
@@ -93,7 +91,6 @@ const pressGrade = n => { const d = Math.abs(G.now - n.tHit); return d < NQ.pres
 // ── input
 function hits(n, p) {
   if (n.state === 'done' || n.held) return false;
-  if (n.type === 'swing') return Math.abs(p.x - n.x) < 150 && Math.abs(p.y - n.y) < 42;
   const r = n.type === 'seal' ? LAY.seal.r + 10 : n.type === 'swipe' ? NOTE_R + 18 : NOTE_R + 14;
   return Math.hypot(p.x - n.x, p.y - n.y) < r;
 }
@@ -103,7 +100,6 @@ function notesDown(p, id) {
   const now = G.now;
   if (n.type === 'seal') { startThrow(); return; }
   if (n.type === 'ring') { const d = Math.abs(now - n.tHit); judge(n, d < NQ.ring[0] ? 'perfect' : d < NQ.ring[1] ? 'good' : 'miss'); return; }
-  if (n.type === 'swing') { const d = Math.abs(n.u - .5); judge(n, d < TZ.black ? 'perfect' : d < TZ.grey ? 'good' : 'miss'); return; }
   if (n.type === 'swipe') { n.held = true; n.px = p.x; n.py = p.y; N.own[id] = n; return; }
   if (n.type === 'hold' || n.type === 'drag') {
     if (now < n.tHit - NQ.press[1] * 1.6) return; // too early to take it
@@ -134,7 +130,7 @@ function notesUp(p, id) {
 }
 // keyboard: space takes the most urgent tappable mark; arrows swipe the most urgent swipe
 function notesKeyDown() {
-  const n = G.notes.filter(n => n.state !== 'done' && !n.held && ['ring', 'swing', 'hold', 'seal'].includes(n.type)).sort((a, b) => a.tHit - b.tHit)[0];
+  const n = G.notes.filter(n => n.state !== 'done' && !n.held && ['ring', 'hold', 'seal'].includes(n.type)).sort((a, b) => a.tHit - b.tHit)[0];
   if (n) notesDown({ x: n.x, y: n.y }, 'key');
 }
 function notesKeySwipe(d) {
@@ -166,13 +162,6 @@ function drawNotes() {
       } else {
         inkRing(n.x, n.y, NOTE_R, 6, .9 * a); approach(n, a); numAt(n, n.x, n.y, a);
       }
-    } else if (n.type === 'swing') {
-      const s = .62, left = clamp((n.end - now) / (n.end - n.t0));
-      paperWash(n.x, n.y, 170, 46, .85 * a);
-      ctx.save(); ctx.globalAlpha = a; ctx.translate(n.x, n.y); ctx.scale(s, s); ctx.drawImage(ST.tbar.c, -W / 2, -40, W, 80);
-      const nx = bx(n.u) - W / 2; ctx.strokeStyle = `rgba(${INK},.95)`; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(nx, -20); ctx.lineTo(nx, 20); ctx.stroke();
-      ctx.strokeStyle = `rgba(${INK},.3)`; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-200 * left, 34); ctx.lineTo(200 * left, 34); ctx.stroke();
-      ctx.restore(); numAt(n, n.x - 150, n.y, a);
     } else if (n.type === 'swipe') {
       const f = clamp((now - n.t0) / (n.end - n.t0)), aa = a * (1 - f * .6);
       paperWash(n.x, n.y, 60, 60, .7 * a);
