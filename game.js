@@ -105,7 +105,9 @@ function buildStatic() {
   ST.tbar = bake(W, 80, K, L => thrustBar(L));
   ST.oseal = OPPS.map(o => sealSprite(o.kanji[0], 120));
   ST.seals = { 投: sealSprite('投', 88), 勝: sealSprite('勝', 150), 負: sealSprite('負', 150), 墨: sealSprite('墨', 70) };
+  printFor(G.oi);
 }
+function printFor(oi) { G.stage = bakeStage(oi); G.introPrint = bakeIntroPrint(oi); }
 
 function landscape(L) {
   const base = LAY.ringY;
@@ -140,9 +142,12 @@ function landscape(L) {
 // the dohyō in profile: a raised clay platform, straw bales at each edge. Its surface is at local y=30.
 function dohyo(L) {
   const y = 30;
+  block(L, [[-10, y - 5], [W + 10, y - 5], [W + 10, y + 15], [-10, y + 15]], PIG.sand, 1.5, 2); // printed: sand on top, clay on the face, straw bales
+  block(L, [[-20, y + 15], [W + 20, y + 15], [W + 60, y + 92], [-60, y + 92]], PIG.clay, 2, 3);
+  for (const x of [LAY.ringL, LAY.ringR]) block(L, ellipsePts(x, y - 9, 21, 11, 14), PIG.straw, 1, x);
   mass(L.wet, [[-10, y - 5], [W + 10, y - 5], [W + 10, y + 14], [-10, y + 14]], TONE.qing * .9, 2, 3);
   st(L, [[-10, y - 3], [W / 2, y - 5], [W + 10, y - 3]], { w: 6, tone: TONE.zhong, dry: .5, prof: 'even' });
-  mass(L.wet, [[-20, y + 14], [W + 20, y + 14], [W + 60, y + 92], [-60, y + 92]], TONE.dan * .5, 3, 5, [0, y + 14, 0, y + 92, 1, .35]);
+  mass(L.wet, [[-20, y + 14], [W + 20, y + 14], [W + 60, y + 92], [-60, y + 92]], TONE.dan * .3, 3, 5, [0, y + 14, 0, y + 92, 1, .35]);
   st(L, [[-10, y + 16], [W / 2, y + 19], [W + 10, y + 16]], { w: 9, tone: TONE.nong, dry: .35, prof: 'even' });
   for (let i = 0; i < 3; i++) { const yy = y + 36 + i * 18; st(L, [[20 + i * 30, yy], [W / 2, yy + 3], [W - 20 - i * 40, yy]], { w: 4, tone: TONE.zhong, dry: .82, prof: 'even' }); }
   st(L, [[-20, y + 94], [W / 2, y + 96], [W + 20, y + 94]], { w: 5, tone: TONE.zhong, dry: .6, prof: 'even' });
@@ -200,7 +205,7 @@ function figTasks(which) {
   else {
     SPR.opp = {}; const look = OPPS[which].look;
     out.push(() => SPR.opp.front = bakeFig(OPP_POSES.idle, look, false)); // his portrait for the intro card
-    out.push(() => G.introPrint = bakeIntroPrint(which)); // his print's colour blocks
+    out.push(() => printFor(which)); // his print's colour blocks: the intro sheet and the stage
     for (const [n, p] of Object.entries(SIDE_POSES)) out.push(() => SPR.opp[n] = bakeSide(p, look, false));
   }
   return out;
@@ -389,6 +394,16 @@ function fig(s, x, y, sc = 1, rot = 0, mir = false, a = 1, sy = 1) {
 }
 function paperWash(x, y, rx, ry, a) { ctx.save(); ctx.translate(x, y); ctx.scale(1, ry / rx); const g = ctx.createRadialGradient(0, 0, rx * .2, 0, 0, rx); g.addColorStop(0, `rgba(243,237,223,${a})`); g.addColorStop(.7, `rgba(243,237,223,${a * .8})`); g.addColorStop(1, 'rgba(243,237,223,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, rx, 0, 7); ctx.fill(); ctx.restore(); }
 
+// a printed label: cream slip, thick + thin rule, a small red square at the left, the words in sumi
+function label(s, x, y, size, o = {}) {
+  const a = o.a ?? 1; if (a <= 0) return;
+  ctx.save(); ctx.font = `${o.italic === false ? '' : 'italic '}${o.weight || 500} ${size}px ${o.font || SERIF}`;
+  const tw = ctx.measureText(s).width, mark = o.mark !== false, padX = size * .55, w = tw + padX * 2 + (mark ? size * .5 : 0), h = size * 1.5;
+  ctx.globalAlpha = a; ctx.translate(x, y + (o.lift ?? 0)); slip(ctx, -w / 2, -h / 2, w, h, o.fill);
+  if (mark) { ctx.fillStyle = `rgb(${VERMILION.join(',')})`; const m = size * .26; ctx.fillRect(-w / 2 + padX * .75, -m / 2, m, m); }
+  ctx.fillStyle = PIG.sumi; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(s, mark ? size * .25 : 0, 1);
+  ctx.restore();
+}
 const q12 = t => Math.floor(t * 12) / 12; // figures step on twos
 
 // who holds what pose: [you, him]. Momentum shows for a moment after every mark.
@@ -407,7 +422,8 @@ function sidePoses() {
 
 function render() {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  if (BG) ctx.drawImage(BG, 0, 0); else { ctx.fillStyle = '#f2ecde'; ctx.fillRect(0, 0, cv.width, cv.height); }
+  const bg = G.scene === 'intro' ? BG : (G.stage || BG);
+  if (bg) ctx.drawImage(bg, 0, 0); else { ctx.fillStyle = '#f2ecde'; ctx.fillRect(0, 0, cv.width, cv.height); }
   const k = S * DPR; ctx.setTransform(k, 0, 0, k, 0, 0);
   const sc = G.scene, n = G.now, tq = q12(n);
   if (sc === 'loading' || !SPR.pl || !SPR.opp || G.loading) { drawLoading(); drawTrans(); return; }
@@ -418,6 +434,7 @@ function render() {
   ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, LAY.divY); ctx.clip(); ctx.translate(sx, sy);
   const zc = cueEnv();
   if (zc) { const z = 1 + .12 * zc, [fx, fy] = contact(); ctx.translate(fx, fy); ctx.scale(z, z); ctx.translate(-fx, -fy); }
+  if (PRINTS[G.oi].rain) drawRain(LAY.ringY - 20, 1, .8);
   spr(ST.dohyo, 0, LAY.ringY - 30);
   drawPair();
   for (const f of G.fx) {
@@ -441,6 +458,7 @@ function render() {
   if (sc === 'title') drawTitle();
   if (sc === 'howto') drawHowto();
   if (sc === 'final') drawFinal();
+  frameBorder();
   drawWipe();
   drawTrans();
 }
@@ -472,22 +490,27 @@ function drawHUD() {
   // the two ends of the ring: yours on the left, his on the right
   txt('you', LAY.ringL + 34, LAY.ringY + 82, 18, { a: .6 });
   txt(op.kanji, LAY.ringR - 34, LAY.ringY + 82, 20, { font: CAL, italic: false, a: .65 });
+  // his title slip, top right, tabbed in his colour
+  { const cx = W - 44, w = 50, y0 = 22, ks = 30, h = op.kanji.length * ks * 1.04 + 30;
+    slip(ctx, cx - w / 2, y0, w, h); ctx.fillStyle = op.look.mawashi; ctx.fillRect(cx - w / 2 + 6, y0 + 6, w - 12, 8);
+    ctx.fillStyle = PIG.sumi; ctx.font = `${ks}px ${CAL}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    [...op.kanji].forEach((c, i) => ctx.fillText(c, cx, y0 + 20 + ks * .55 + i * ks * 1.04)); }
   // spirit: three pips at the head of the scroll
   for (let i = 0; i < 3; i++) { const f = Math.max(0, Math.min(1, G.spirit / (100 / 3) - i)); blot(ctx, W / 2 + (i - 1) * 22, 32, 2.5 + 4.5 * f, .25 + .67 * f, 0, 1, i + 30); }
   // the unbroken chain of marks
   if (G.combo >= 3 && G.scene === 'bout') { txt(String(G.combo), 30, 34, 30, { align: 'left', font: SC, italic: false, weight: 600, a: .8 }); txt('unbroken', 30, 60, 15, { align: 'left', a: .6 }); }
   // first-time instruction
-  if (G.hint && n - G.hint.t < 2.4) { const a = Math.min(1, (n - G.hint.t) * 6) * Math.min(1, (2.4 - (n - G.hint.t)) * 3); paperWash(W / 2, LAY.hintY, 230, 18, .8 * a); txt(G.hint.text, W / 2, LAY.hintY, 21, { a, mark: true }); }
+  if (G.hint && n - G.hint.t < 2.4) { const a = Math.min(1, (n - G.hint.t) * 6) * Math.min(1, (2.4 - (n - G.hint.t)) * 3); label(G.hint.text, W / 2, LAY.hintY, 19, { a, lift: -6 * (1 - Math.min(1, (n - G.hint.t) * 6)) }); }
   // one word, rising off whoever it happened to
   for (const p of G.pops) {
     const age = n - p.t0; if (age > .8) continue;
     const a = Math.min(1, age * 14) * Math.min(1, (.8 - age) / .25), x = W / 2 + G.posE * LAY.travel + (p.at === 'pl' ? -1 : 1) * LAY.gap, y = LAY.ringY - 215 - age * 24;
-    paperWash(x, y, p.big ? 120 : 90, 24, .7 * a); txt(p.text, x, y, p.big ? 36 : 30, { a, weight: 600 });
+    label(p.text, x, y, p.big ? 32 : 26, { a, weight: 600, mark: p.at !== 'pl' });
   }
 }
 function drawHakkeyoi() {
   const t = G.now - G.st, a = clamp(t * 4) * clamp((1.5 - t) * 3), y = (LAY.fieldY0 + LAY.fieldY1) / 2;
-  paperWash(W / 2, y, 200, 46, .85 * a); txt('hakkeyoi!', W / 2, y, 46, { a, weight: 600 });
+  label('hakkeyoi!', W / 2, y, 44, { a, weight: 600, lift: -10 * (1 - clamp(t * 4)) });
 }
 
 // the throw meter, shown across the middle of the field
@@ -548,6 +571,40 @@ function bakeIntroPrint(oi) {
   }
   return out;
 }
+// rain: two sets of fine lines at slightly different angles, stepping at 12 fps
+function drawRain(yMax, a, d) {
+  const tq = q12(G.now); ctx.save(); ctx.strokeStyle = PIG.sumi; ctx.lineCap = 'butt';
+  for (let set = 0; set < 2; set++) {
+    const ang = set ? 1.36 : 1.44, dx = Math.cos(ang), dy = Math.sin(ang), R = mulberry(71 + set + Math.floor(tq * 12) * 2);
+    ctx.globalAlpha = a * (set ? .22 : .32); ctx.lineWidth = set ? .9 : 1.2; ctx.beginPath();
+    for (let i = 0; i < 70 * d; i++) { const x = R() * (W + 200) - 100, y = R() * yMax - 30, l = 40 + R() * 70; ctx.moveTo(x, y); ctx.lineTo(x + dx * l, Math.min(yMax, y + dy * l)); }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+// the stage during play: his impression's sky printed over the landscape (baked into one paper, no per-frame cost)
+function bakeStage(oi) {
+  const P = PRINTS[oi], k = S * DPR, cw = cv.width, ch = cv.height, rY = LAY.ringY;
+  const out = mkCanvas(cw, ch), ox = out.getContext('2d'); ox.drawImage(BG, 0, 0);
+  const sky = mkCanvas(cw, ch), x = sky.getContext('2d');
+  bokashi(x, 0, 0, cw, (rY - 30) * k, P.sky, P.a[0] * .85, 0, { rough: 18 * k, seed: oi * 7 + 5, col2: P.sky2 });
+  kasumiCut(x, W * .7 * k, (rY - 118) * k, W * .55 * k, 26 * k); kasumiCut(x, W * .25 * k, (rY - 190) * k, W * .5 * k, 20 * k);
+  inkify(sky, { grain: .12, baren: .5, speck: .25, s: k * .8, seed: oi + 21 });
+  ox.globalCompositeOperation = 'multiply'; ox.drawImage(sky, 1.5 * k, -k);
+  if (P.sun) {
+    const sun = mkCanvas(cw, ch), y = sun.getContext('2d'), R = 64 * k;
+    y.fillStyle = P.sun; y.beginPath(); y.arc(W / 2 * k, (rY - 205) * k, R, 0, 7); y.fill();
+    kasumiCut(y, W * .5 * k, (rY - 190) * k, W * .5 * k, 20 * k);
+    inkify(sun, { grain: .1, baren: .4, speck: .25, s: k * .8, seed: oi + 29 });
+    ox.drawImage(sun, -1.2 * k, 1.3 * k);
+  }
+  return out;
+}
+// the whole screen is one sheet: a thick + thin rule just inside the edge (it crops the ring, as prints do)
+function frameBorder() {
+  ctx.save(); ctx.strokeStyle = PIG.sumi; ctx.lineWidth = 3.4; ctx.strokeRect(8, 8, W - 16, H - 16);
+  ctx.lineWidth = 1.2; ctx.strokeRect(3, 3, W - 6, H - 6); ctx.restore();
+}
 function sheetBorder() { // the key block: thick + thin ink rule
   const s = SHEET();
   ctx.strokeStyle = PIG.sumi; ctx.lineWidth = 3.4; ctx.strokeRect(s.x0 + 12, s.y0 + 12, s.x1 - s.x0 - 24, s.y1 - s.y0 - 24);
@@ -570,16 +627,7 @@ function drawIntro() {
   }
   ctx.setTransform(k, 0, 0, k, 0, 0); if (sh) ctx.translate(Math.sin(tq * 91) * sh, Math.cos(tq * 77) * sh * .6);
   const fx = W * .6, fy = Math.round(H * .69), cy = fy - 270;
-  if (P.rain) { // two sets of fine lines at slightly different angles, stepping at 12 fps
-    const ra = clamp((n - .3) / .4); ctx.strokeStyle = PIG.sumi; ctx.lineCap = 'butt';
-    for (let set = 0; set < 2; set++) {
-      const ang = set ? 1.36 : 1.44, dx = Math.cos(ang), dy = Math.sin(ang), R = mulberry(71 + set + Math.floor(tq * 12) * 2);
-      ctx.globalAlpha = ra * (set ? .22 : .32); ctx.lineWidth = set ? .9 : 1.2; ctx.beginPath();
-      for (let i = 0; i < 70; i++) { const x = R() * (W + 200) - 100, y = R() * (fy - 40), l = 40 + R() * 70; ctx.moveTo(x, y); ctx.lineTo(x + dx * l, y + dy * l); }
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-  }
+  if (P.rain) drawRain(fy - 40, clamp((n - .3) / .4), 1);
   // he lands, flinging ink (the brush stays the action)
   const kk = easeOut((n - .25) / .2);
   if (kk > 0) {
@@ -652,7 +700,8 @@ function drawResult() {
   if (n > .5) {
     if (!RS.stamped) { RS.stamped = true; SFX.seal(); }
     const s = ST.seals[RS.win ? '勝' : '負'], z = 150 * (1 + Math.max(0, .5 - (n - .5)) * .6);
-    paperWash(W / 2, cy + 60, 230, 170, .75);
+    slip(ctx, W / 2 - 170, cy - 96, 340, 312);
+    ctx.fillStyle = (RS.win ? PLAYER_LOOK : OPPd().look).mawashi; ctx.fillRect(W / 2 - 164, cy - 90, 328, 8); // the winner's colour
     ctx.drawImage(s.c, W / 2 - z / 2, cy - z / 2, z, z);
     txt(RS.win ? 'victory' : 'defeat', W / 2, cy + 110, 34, { weight: 600 });
     txt(`${RS.km[0]} — ${RS.km[1]}`, W / 2, cy + 150, 22, { a: .85, mark: true });
@@ -661,14 +710,14 @@ function drawResult() {
 }
 function drawTitle() {
   const n = G.now, y0 = LAY.fieldY0;
-  vtxt('墨土俵', W - 70, y0 + 60, 80, .95);
-  ctx.drawImage(ST.seals['墨'].c, W - 104, y0 + 60 + 80 * 2.6, 64, 64);
-  paperWash(160, y0 + 100, 200, 110, .7);
-  txt('Sumi Dohyō', 30, y0 + 70, 50, { align: 'left', italic: false, font: SC, weight: 600 });
-  txt('the ring of ink', 32, y0 + 114, 26, { align: 'left' });
-  txt('three bouts, painted in five tones', 32, y0 + 148, 20, { align: 'left', a: .75 });
-  paperWash(W / 2 - 50, LAY.fieldY1 - 90, 170, 30, .8);
-  txt('tap to begin', W / 2 - 50, LAY.fieldY1 - 90, 26, { a: .55 + .35 * Math.sin(n * 2.5), mark: true });
+  const c = vcartouche(ctx, W - 76, y0 + 30, '墨土俵', '相撲絵', { w: 96, size: 66, ssize: 24, font: CAL });
+  ctx.drawImage(ST.seals['墨'].c, W - 76 - 32, c.y0 + c.h + 12, 64, 64);
+  slip(ctx, 26, y0 + 34, 330, 140);
+  txt('Sumi Dohyō', 44, y0 + 72, 48, { align: 'left', italic: false, font: SC, weight: 600 });
+  ctx.fillStyle = PIG.kaki; ctx.fillRect(44, y0 + 98, 120, 4);
+  txt('the ring of ink', 46, y0 + 122, 25, { align: 'left' });
+  txt('three bouts, cut and printed', 46, y0 + 152, 19, { align: 'left', a: .75 });
+  label('tap to begin', W / 2 - 50, LAY.fieldY1 - 90, 24, { a: .65 + .35 * Math.sin(n * 2.5) });
 }
 function drawHowto() {
   ctx.fillStyle = 'rgba(243,237,223,.88)'; ctx.fillRect(0, 0, W, H);
@@ -695,7 +744,7 @@ function drawFinal() {
   const n = G.now - G.st, a = Math.min(1, n * 1.5), t = G.total;
   ctx.fillStyle = `rgba(243,237,223,${.9 * a})`; ctx.fillRect(0, 0, W, H);
   const rank = t.miss <= 4 ? ['Yokozuna', '横綱'] : t.miss <= 12 ? ['Ōzeki', '大関'] : ['Sekiwake', '関脇'];
-  vtxt(rank[1], W / 2, H * .14, 84, a);
+  ctx.save(); ctx.globalAlpha = a; vcartouche(ctx, W / 2, H * .08, rank[1], '番付', { w: 112, size: 80, ssize: 26, font: CAL, tab: PIG.kaki }); ctx.restore();
   txt(rank[0], W / 2, H * .5, 46, { a, italic: false, font: SC, weight: 600 });
   txt('of the mountain shrine', W / 2, H * .5 + 40, 24, { a });
   txt(`${t.perfect} perfect strokes · ${t.miss} missed`, W / 2, H * .5 + 90, 21, { a: a * .8, mark: true });
