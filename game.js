@@ -254,7 +254,7 @@ function onTap() {
 function go(fn) { G.trans = { t0: G.now, dur: .55, fn, done: false }; }
 function startIntro() {
   G.scene = 'intro'; G.st = G.now; G.pos = 0; G.posE = 0; G.spirit = Math.min(G.spirit, 0); G.combo = 0; G.fx = []; G.pops = []; G.hint = null; G.cue = null;
-  G.bout = { perfect: 0, miss: 0 }; G.clash = null; G.ph = null; G.lastHitT = G.lastMissT = -9; G.lastMove = null; G.lastBy = null;
+  G.bout = { perfect: 0, miss: 0 }; G.clash = null; G.ph = null; G.clashN = 0; G.lastHitT = G.lastMissT = -9; G.lastMove = null; G.lastBy = null;
   notesReset();
   // ink flung off him as he lands: [angle, distance, radius, delay]
   G.intro = { done: new Set(), b: Array.from({ length: 30 }, () => [rnd(0, Math.PI * 2), rnd(150, 300), rnd(2, 10), rnd(0, .12)]) };
@@ -265,7 +265,7 @@ const INTRO_BEATS = [[0, () => SFX.whoosh()], [.45, () => { SFX.drum(1.3); G.ish
 // an ink curtain sweeps across; behind it the scene changes
 function startWipe(fn) { if (G.wipe) return; G.wipe = { t0: G.now, dur: .85, fn, done: false }; SFX.whoosh(); }
 // hakkeyoi: the two step in and lock; the first marks follow
-function startBout() { G.scene = 'bout'; G.st = G.now; G.clash = null; G.ph = null; notesReset(1.5); SFX.clack(); SFX.drum(1.1); }
+function startBout() { G.scene = 'bout'; G.st = G.now; G.clash = null; G.ph = null; G.clashN = 0; notesReset(1.5); SFX.clack(); SFX.drum(1.1); }
 
 // meter cue: a short beat before the throw meter runs. The bar paints on, the needle waits and quivers,
 // the world slows and the view leans in on the two of them; then the needle goes. Counted in real time.
@@ -302,8 +302,10 @@ function startPhase(delay = .7) {
   G.ph = { kind: 'input', t0: G.now, at: G.now + delay, built: false, len: 0, tally: [], lean: 0, n: (G.ph && G.ph.n || 0) + 1 };
 }
 const CLASH = { lean: .36, impact: .6, settle: 1.42, dur: 1.85 }; // seconds into the clash
+// the stakes: each clash in a bout is worth more than the last, win or lose, so bouts come to a head
+const stakes = k => Math.min(3, 1 + .35 * k);
 function startClash() {
-  const ph = G.ph, op = OPPd(), c = op.chart, T = ph.tally;
+  const ph = G.ph, op = OPPd(), c = op.chart, T = ph.tally, esc = stakes(G.clashN || 0); G.clashN = (G.clashN || 0) + 1;
   const perf = T.filter(t => t.q === 'perfect').length, good = T.filter(t => t.q === 'good').length, miss = T.length - perf - good;
   let delta, kind;
   if (!miss) {
@@ -314,9 +316,10 @@ function startClash() {
     delta = -Math.max(.22, .24 + c.dmg * 2.4 + .08 * (miss - 1) - .015 * (perf + good));
     kind = 'broken';
   }
+  delta *= esc;
   const from = G.pos, to = Math.max(-1.05, Math.min(1.05, from + delta));
   ph.kind = 'clash'; ph.t0 = G.now; ph.perf = perf; ph.good = good; ph.miss = miss;
-  G.clash = { t0: G.now, from, to, delta, kind, win: delta > 0, fx: W / 2 + lerp(from, to, .4) * LAY.travel, hit: false, ended: false,
+  G.clash = { t0: G.now, from, to, delta, kind, esc, win: delta > 0, fx: W / 2 + lerp(from, to, .4) * LAY.travel, hit: false, ended: false,
     by: T.some(t => t.q === 'miss' && (t.type === 'drag' || t.type === 'hold')) ? 'force' : 'push' };
   G.notes = G.notes.filter(n => n.type !== 'seal'); G.hint = null;
   SFX.drum(.7); SFX.roll(CLASH.impact * .9);
@@ -324,18 +327,18 @@ function startClash() {
 function clashUpdate() {
   const C = G.clash, t = G.now - C.t0;
   if (!C.hit && t >= CLASH.impact) {
-    C.hit = true; G.pos = C.to; G.hitstop = .11;
+    C.hit = true; G.pos = C.to; G.hitstop = .09 + .03 * G.clash.esc;
     const [cx, cy] = contact();
     if (C.win) {
       G.lastMove = C.kind === 'flawless' || G.combo >= 5 ? 'shove' : 'force'; G.lastHitT = G.now;
-      G.shake = C.kind === 'flawless' ? 18 : 12; buzz(C.kind === 'flawless' ? 70 : 45); SFX.drum(1.3); SFX.slap(); SFX.whoosh();
+      G.shake = (C.kind === 'flawless' ? 18 : 12) * (.8 + .2 * C.esc); buzz(C.kind === 'flawless' ? 70 : 45); SFX.drum(1.3); SFX.slap(); SFX.whoosh();
       addFx({ type: 'streak', x: cx + 40, y: cy - 10, rot: rnd(-.25, .1), sc: .9, dur: .55, i: 1 });
       addFx({ type: 'streak', x: cx + 10, y: cy + 30, rot: rnd(-.1, .2), sc: .6, dur: .5, i: 2 });
       if (C.kind === 'flawless') addFx({ type: 'slash', x: cx + 20, y: cy - 20, rot: .35, sc: .75, dur: .9 });
       splat(cx + 60, cy, 10, 1);
     } else {
       G.lastBy = C.by; G.lastMissT = G.now; G.combo = 0;
-      G.shake = 20; buzz([40, 30, 60]); SFX.drum(1.2); SFX.thud(); SFX.drum(.8, .12);
+      G.shake = 20 * (.8 + .2 * C.esc); buzz([40, 30, 60]); SFX.drum(1.2); SFX.thud(); SFX.drum(.8, .12);
       addFx({ type: 'streak', x: cx - 60, y: cy, rot: Math.PI + rnd(-.15, .15), sc: .9, dur: .55, i: 0 });
       splat(cx - 70, cy + 10, 12, 1.1);
     }
@@ -584,6 +587,13 @@ function drawTally(ce, cam) {
   const [tx, ty] = toScreen(W / 2 + G.posE * LAY.travel, LAY.ringY - 120, cam);
   const fadeIn = clamp((G.now - ph.t0) / .3);
   if (!C) paperWash(W / 2, y, (n * sp) / 2 + 40, 20, .8 * fadeIn);
+  const esc = stakes(G.clashN || 0);
+  if (!C && esc > 1 && ph.len) { // the stakes, stamped beside the tally as the phrase opens
+    const age = G.now - (ph.builtT || ph.t0), z = 1 + 1.2 * Math.max(0, 1 - age / .3), hot = esc >= 2;
+    ctx.save(); ctx.translate(x0 + (n - 1) * sp + 44, y + 1); ctx.scale(z, z);
+    ctx.globalAlpha = fadeIn * clamp(age * 6); ctx.font = `600 ${hot ? 24 : 21}px ${SC}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = hot ? `rgb(${VERMILION.join(',')})` : PIG.sumi; ctx.fillText('×' + +esc.toFixed(2), 0, 0); ctx.restore();
+  }
   for (let i = 0; i < n; i++) {
     const r = ph.tally[i]; let x = x0 + i * sp, yy = y, s = 1, a = fadeIn;
     if (C) { // gather, then fly into the contact point and vanish on impact
@@ -614,7 +624,7 @@ function drawVerdict(ce, bandY) {
   const words = { flawless: ['一気', 'in one breath'], push: ['寄り', 'he gives ground'], broken: ['崩れ', 'driven back'] }[C.kind];
   const red = !C.win, col = red ? `rgb(${VERMILION.join(',')})` : undefined;
   // before the hit: the tally read out
-  if (pre) label(`${ph.perf + ph.good} landed · ${ph.miss} missed`, W / 2, y0 + 50, 22, { a: pre * ce, mark: false });
+  if (pre) label(`${ph.perf + ph.good} landed · ${ph.miss} missed${C.esc > 1 ? ' · ×' + +C.esc.toFixed(2) : ''}`, W / 2, y0 + 50, 22, { a: pre * ce, mark: false });
   if (t >= CLASH.impact) {
     const age = t - CLASH.impact, a = clamp(age * 8) * clamp((CLASH.dur - .2 - t) / .3) * ce, z = 1 + .5 * Math.max(0, 1 - age / .18);
     ctx.save(); ctx.translate(W / 2, y0); ctx.scale(z, z);
@@ -894,7 +904,7 @@ function drawHowto() {
   ];
   let y = 130;
   for (const [h, d] of L) { txt(h, 36, y, 25, { align: 'left', italic: false, weight: 600, mark: true }); y += 28; y = wrap(d, 36, y, W - 90, 20) + 34; }
-  y = wrap('A clean phrase drives him a step back across the ring. Miss even one mark and he drives you back hard. Land enough and the red seal appears: tap it to throw him.', 36, y + 4, W - 80, 20);
+  y = wrap('A clean phrase drives him a step back across the ring. Miss even one mark and he drives you back hard. Every clash pushes harder than the last. Land enough and the red seal appears: tap it to throw him.', 36, y + 4, W - 80, 20);
   txt('tap to begin', W / 2, H - 50, 24, { a: .55 + .35 * Math.sin(G.now * 2.5) });
 }
 function wrap(s, x, y, maxW, size) {
