@@ -390,5 +390,5 @@ function drawNoteResult(n) {
   const age = G.now - n.tEnd, p = clamp(age / .55), a = 1 - p, end = n.type === 'drag' || n.type === 'chain';
   if (n.q !== 'miss') inkRing(end ? n.x2 : n.x, end ? n.y2 : n.y, NOTE_R + 30 * p, 4 * a, .6 * a);
   const word = n.type === 'feint' && n.q === 'perfect' ? 'kept still' : n.q;
-  txt(word, end ? n.x2 : n.x, (end ? n.y2 : n.y) - 8 - age * 40, n.q === 'perfect' ? 26 : 22, { a: a * .9, weight: 600, color: n.q === 'miss' ? `rgb(${VERMILION.join(',')})` : undefined });
+  txt(word, end ? n.x2 : n.x, (end ? n.y2 : n.y) - 8 - age * 40, n.q === 'perfect' ? 32 : 28, { a: a * .9, weight: 600, color: n.q === 'miss' ? `rgb(${VERMILION.join(',')})` : undefined });
 }

@@ -27,60 +27,60 @@ const MASS_WORDS = ['a slip of a boy', 'filling out', 'solid', 'heavy', 'massive
 // ───────────────────────────────── throw meters: what each is; how each plays lives in game.js
 const METERS = {
   pendulum: { name: 'Pendulum', kanji: '振', cost: 0, pow: 1, km: ['Uwatenage', 'overarm throw'], word: 'uwatenage',
-    text: 'the needle sweeps; tap it in the black', teach: 'tap as the needle crosses the black' },
+    text: 'tap as the needle crosses the black', teach: 'tap as the needle crosses the black' },
   ring: { name: 'Closing ring', kanji: '環', cost: 30, pow: .85, zone: 1.4, km: ['Kotenage', 'armlock throw'], word: 'kotenage',
-    text: 'a ring closes on the seal; tap as they meet. forgiving, lighter', teach: 'tap as the ring closes on the seal' },
+    text: 'tap as the ring meets the seal · easier, lighter', teach: 'tap as the ring closes on the seal' },
   draw: { name: 'Draw-back', kanji: '引', cost: 45, pow: 1.25, km: ['Sukuinage', 'beltless arm throw'], word: 'sukuinage',
-    text: 'hold to draw the needle up, let go in the black. overdraw and he slips', teach: 'hold to draw — let go in the black' },
+    text: 'hold, let go in the black · strongest', teach: 'hold to draw — let go in the black' },
   twin: { name: 'Twin strike', kanji: '双', cost: 60, pow: 1.1, km: ['Shitatenage', 'underarm throw'], word: 'shitatenage',
-    text: 'two blacks, two taps; the needle quickens. both clean: a great throw', teach: 'tap the first black, then the second' },
+    text: 'two blacks, two taps', teach: 'tap the first black, then the second' },
 };
 const METER_IDS = ['pendulum', 'ring', 'draw', 'twin'];
 
 // ───────────────────────────────── mawashi: the colour you wear, and what it brings
 const MAWASHI_DEFS = {
-  kaki: { name: 'Kaki', kanji: '柿', color: '#c4622d', cost: 0, text: 'persimmon. the belt you came with', mod: () => { } },
-  ai: { name: 'Ai', kanji: '藍', color: '#3f5f7f', cost: 30, text: 'indigo: every timing window 15% wider', mod: m => { m.winK *= 1.15; } },
-  beni: { name: 'Beni', kanji: '紅', color: '#b8412f', cost: 40, text: 'red: spirit rises 30% faster; a miss costs twice', mod: m => { m.spiritK *= 1.3; m.missSpirit *= 2; } },
-  sumi: { name: 'Sumi', kanji: '墨', color: '#3a3430', cost: 50, text: 'ink-black: perfect strokes give half again the spirit', mod: m => { m.perfSpiritK *= 1.5; } },
-  kin: { name: 'Kin', kanji: '金', color: '#cf9f4a', cost: 60, text: 'gold brocade: 30% more envelopes', mod: m => { m.envK *= 1.3; } },
-  shiro: { name: 'Shiro', kanji: '白', color: '#e4dbc4', cost: 70, text: 'white: the first miss of every bout is forgiven', mod: m => { m.forgive += 1; } },
+  kaki: { name: 'Kaki', kanji: '柿', color: '#c4622d', cost: 0, text: 'the belt you came with', mod: () => { } },
+  ai: { name: 'Ai', kanji: '藍', color: '#3f5f7f', cost: 30, text: 'timing windows +15%', mod: m => { m.winK *= 1.15; } },
+  beni: { name: 'Beni', kanji: '紅', color: '#b8412f', cost: 40, text: 'spirit +30% · misses cost double', mod: m => { m.spiritK *= 1.3; m.missSpirit *= 2; } },
+  sumi: { name: 'Sumi', kanji: '墨', color: '#3a3430', cost: 50, text: 'perfect strokes: spirit +50%', mod: m => { m.perfSpiritK *= 1.5; } },
+  kin: { name: 'Kin', kanji: '金', color: '#cf9f4a', cost: 60, text: 'envelopes +30%', mod: m => { m.envK *= 1.3; } },
+  shiro: { name: 'Shiro', kanji: '白', color: '#e4dbc4', cost: 70, text: 'first miss each bout forgiven', mod: m => { m.forgive += 1; } },
 };
 const MAWASHI_IDS = ['kaki', 'ai', 'beni', 'sumi', 'kin', 'shiro'];
 
 // ───────────────────────────────── the stable's shop: levelled upgrades (meters and mawashi are bought from their own tabs)
 const UPGRADES = {
-  start: { name: 'Morning chanko', kanji: '朝', costs: [20, 45, 90], text: lv => `begin each scroll heavier (+.08 body): driven back less` },
-  cap: { name: 'Big frame', kanji: '骨', costs: [15, 35, 70, 120], text: lv => `grow up to ${(1.3 + .12 * (lv + 1)).toFixed(2)} body in a scroll` },
-  str: { name: 'Teppo pole', kanji: '押', costs: [20, 45, 80, 130, 190], text: lv => `strength ×${(1 + .1 * (lv + 1)).toFixed(1)}: every push and throw moves him further` },
-  eye: { name: 'Watching the elders', kanji: '見', costs: [25, 55, 100, 160], text: lv => `his marks come ${6 * (lv + 1)}% slower` },
-  tech: { name: 'Suriashi', kanji: '摺', costs: [60, 140], text: lv => `${lv + 1} more missed ${lv ? 'marks' : 'mark'} each phrase shrugged off` },
-  clinch: { name: 'Close grip', kanji: '組', costs: [70, 160], text: lv => `his phrases ${lv + 1} ${lv ? 'marks' : 'mark'} shorter` },
-  throw: { name: 'Throwing drills', kanji: '投', costs: [25, 60, 110], text: lv => `every throw: black zone +15%, a little more power` },
-  table: { name: 'Bigger table', kanji: '卓', costs: [80], text: () => `four dishes at the chanko table, not three` },
-  reroll: { name: 'Second pot', kanji: '鍋', costs: [50], text: () => `once a scroll, send the dishes back for new ones` },
+  start: { name: 'Morning chanko', kanji: '朝', costs: [20, 45, 90], text: lv => `start each scroll heavier (+.08)` },
+  cap: { name: 'Big frame', kanji: '骨', costs: [15, 35, 70, 120], text: lv => `grow up to ${(1.3 + .12 * (lv + 1)).toFixed(2)} body` },
+  str: { name: 'Teppo pole', kanji: '押', costs: [20, 45, 80, 130, 190], text: lv => `strength ×${(1 + .1 * (lv + 1)).toFixed(1)}` },
+  eye: { name: 'Watching the elders', kanji: '見', costs: [25, 55, 100, 160], text: lv => `his marks ${6 * (lv + 1)}% slower` },
+  tech: { name: 'Suriashi', kanji: '摺', costs: [60, 140], text: lv => `shrug off ${lv + 1} more ${lv ? 'misses' : 'miss'} a phrase` },
+  clinch: { name: 'Close grip', kanji: '組', costs: [70, 160], text: lv => `his phrases ${lv + 1} shorter` },
+  throw: { name: 'Throwing drills', kanji: '投', costs: [25, 60, 110], text: lv => `throw zone +15%, more power` },
+  table: { name: 'Bigger table', kanji: '卓', costs: [80], text: () => `four dishes, not three` },
+  reroll: { name: 'Second pot', kanji: '鍋', costs: [50], text: () => `one reroll per scroll` },
 };
 const TABS = [['body', '体', ['start', 'cap', 'table', 'reroll']], ['train', '稽', ['str', 'eye', 'tech', 'clinch']], ['throw', '投', ['throw', ...METER_IDS]], ['mawashi', '廻', MAWASHI_IDS]];
 
 // ───────────────────────────────── boons: one dish per win, kept until the scroll ends
 const BOONS = {
-  feast: { name: 'Chanko feast', kanji: '鍋', max: 99, text: 'eat. your body grows (+.1)', apply: r => { r.mass = Math.min(maxMass(), r.mass + .1); } },
-  salt: { name: 'Salt handful', kanji: '塩', max: 1, text: 'begin each bout with a third of your spirit', apply: r => { r.mods.spiritStart = 34; } },
-  heels: { name: 'Iron heels', kanji: '鉄', max: 1, text: 'the first broken clash of a bout drives you half as far', apply: r => { r.mods.heels = true; } },
-  tawara: { name: 'Tawara save', kanji: '俵', max: 2, text: 'once, when driven over the straw, you hang on', apply: r => { r.tawara++; } },
-  steady: { name: 'Steady hand', kanji: '静', max: 3, text: 'throw: the black zone 25% wider', apply: r => { r.mods.blackK *= 1.25; } },
-  breath: { name: 'Long breath', kanji: '息', max: 2, text: 'throw: two more passes; the needle slower', apply: r => { r.mods.sweeps += 2; r.mods.needleK *= .9; } },
-  palms: { name: 'Thunder palms', kanji: '雷', max: 1, text: 'barrage marks need two fewer slaps', apply: r => { r.mods.palms = 2; } },
-  momentum: { name: 'Momentum', kanji: '勢', max: 1, text: 'every 8 unbroken marks shove him half a step', apply: r => { r.mods.momentum = true; } },
-  eye: { name: "Ancestors' eye", kanji: '眼', max: 2, text: 'every timing window 20% wider', apply: r => { r.mods.winK *= 1.2; } },
+  feast: { name: 'Chanko feast', kanji: '鍋', max: 99, text: 'body +0.1', apply: r => { r.mass = Math.min(maxMass(), r.mass + .1); } },
+  salt: { name: 'Salt handful', kanji: '塩', max: 1, text: 'start each bout with spirit', apply: r => { r.mods.spiritStart = 34; } },
+  heels: { name: 'Iron heels', kanji: '鉄', max: 1, text: 'first lost clash: half the push', apply: r => { r.mods.heels = true; } },
+  tawara: { name: 'Tawara save', kanji: '俵', max: 2, text: 'survive one push out', apply: r => { r.tawara++; } },
+  steady: { name: 'Steady hand', kanji: '静', max: 3, text: 'throw zone +25%', apply: r => { r.mods.blackK *= 1.25; } },
+  breath: { name: 'Long breath', kanji: '息', max: 2, text: 'throw: +2 passes, slower needle', apply: r => { r.mods.sweeps += 2; r.mods.needleK *= .9; } },
+  palms: { name: 'Thunder palms', kanji: '雷', max: 1, text: 'barrages: two fewer slaps', apply: r => { r.mods.palms = 2; } },
+  momentum: { name: 'Momentum', kanji: '勢', max: 1, text: '8 in a row: half a step', apply: r => { r.mods.momentum = true; } },
+  eye: { name: "Ancestors' eye", kanji: '眼', max: 2, text: 'timing windows +20%', apply: r => { r.mods.winK *= 1.2; } },
   cold: { name: 'Cold read', kanji: '読', max: 1, text: 'tapping a feint is forgiven', apply: r => { r.mods.coldRead = true; } },
-  hips: { name: 'Heavy hips', kanji: '腰', max: 3, text: 'opponents weigh 6% less against you', apply: r => { r.mods.hips += 1; } },
-  teppo: { name: 'Teppo slaps', kanji: '押', max: 3, text: 'strength +12%: push and throw him further', apply: r => { r.mods.str += .12; } },
-  calm: { name: 'Still water', kanji: '緩', max: 2, text: 'his marks come 8% slower', apply: r => { r.mods.slow *= .92; } },
-  suri: { name: 'Sliding feet', kanji: '摺', max: 1, text: 'one more missed mark each phrase is shrugged off', apply: r => { r.mods.slack += 1; } },
-  clinch: { name: 'Close quarters', kanji: '組', max: 1, text: 'his phrases are one mark shorter', apply: r => { r.mods.clinch += 1; } },
-  ember: { name: 'Ember', kanji: '燠', max: 1, text: 'after a throw, keep a third of your spirit', apply: r => { r.mods.ember = 34; } },
-  fury: { name: 'Fury', kanji: '怒', max: 2, text: 'spirit rises 20% faster', apply: r => { r.mods.spiritK *= 1.2; } },
+  hips: { name: 'Heavy hips', kanji: '腰', max: 3, text: 'he weighs 6% less', apply: r => { r.mods.hips += 1; } },
+  teppo: { name: 'Teppo slaps', kanji: '押', max: 3, text: 'strength +12%', apply: r => { r.mods.str += .12; } },
+  calm: { name: 'Still water', kanji: '緩', max: 2, text: 'his marks 8% slower', apply: r => { r.mods.slow *= .92; } },
+  suri: { name: 'Sliding feet', kanji: '摺', max: 1, text: 'shrug off one more miss a phrase', apply: r => { r.mods.slack += 1; } },
+  clinch: { name: 'Close quarters', kanji: '組', max: 1, text: 'his phrases one shorter', apply: r => { r.mods.clinch += 1; } },
+  ember: { name: 'Ember', kanji: '燠', max: 1, text: 'keep some spirit after a throw', apply: r => { r.mods.ember = 34; } },
+  fury: { name: 'Fury', kanji: '怒', max: 2, text: 'spirit +20%', apply: r => { r.mods.spiritK *= 1.2; } },
 };
 const BOON_IDS = Object.keys(BOONS);
 

@@ -5,6 +5,8 @@ const W = 540;
 let H = 960, S = 1, DPR = 1, K = 1.5;
 const OPP_S = .92, PL_S = .5, SIDE_S = .41, BOX = 640, BOXX = 320, BOXY = 605;
 const CAL = "'Yuji Syuku', 'Yu Mincho', 'Hiragino Mincho ProN', serif", SERIF = "'Cormorant Garamond', Georgia, serif", SC = "'Cormorant SC', 'Cormorant Garamond', Georgia, serif";
+// type scale: the canvas is 540 wide, so on a phone every size is ×~.7 — nothing reads below FS.s
+const FS = { s: 24, m: 28, l: 34, xl: 48 };
 const LAY = {};
 let BG = null, SPR = { opp: null, pl: null }, ST = {};
 
@@ -251,8 +253,7 @@ const uiHit = p => { if (p.key) return null; for (let i = UI.length - 1; i >= 0;
 function onTap(p = {}) {
   const sc = G.scene;
   if (G.trans || G.wipe) return;
-  if (sc === 'title') { SFX.clack(); go(() => { G.scene = 'howto'; G.st = G.now; }); }
-  else if (sc === 'howto' && G.now - G.st > .4) { pluck(4); go(startStable); }
+  if (sc === 'title') { SFX.clack(); toStable(); }
   else if (sc === 'stable' && G.now - G.st > .3) { const f = uiHit(p); if (f) f(); else if (p.key) leaveStable(); }
   else if (sc === 'chanko' && G.now - G.st > .5) {
     const C = G.chanko;
@@ -260,7 +261,7 @@ function onTap(p = {}) {
     else if (G.now - C.pickT > .6) leaveChanko();
   }
   else if (sc === 'result' && G.now - RS.t0 > 1.4) nextAfterResult();
-  else if (sc === 'final' && G.now - G.st > 1.5) go(startStable);
+  else if (sc === 'final' && G.now - G.st > 1.5) toStable();
 }
 
 // ───────────────────────────────── scenes
@@ -413,7 +414,7 @@ function endBout(win) {
     RS.env = envelopesFor(R, R.bout, G.bout); R.envRun += RS.env; META.env += RS.env;
     R.mass = Math.min(maxMass(), R.mass + .03); saveMeta();
   }
-  if (!win) { R.beatenBy = G.opp.name; try { R.best = Math.max(+localStorage.getItem('sumi-best') || 0, R.wins); localStorage.setItem('sumi-best', R.best); } catch (e) { R.best = R.wins; } }
+  if (!win) { R.beatenBy = G.opp.name; try { R.prevBest = +localStorage.getItem('sumi-best') || 0; R.best = Math.max(+localStorage.getItem('sumi-best') || 0, R.wins); localStorage.setItem('sumi-best', R.best); } catch (e) { R.best = R.wins; } }
   SFX.drum(1.3); if (win) { SFX.gong(); } else { SFX.drum(.8, .3); }
 }
 function nextAfterResult() {
@@ -443,6 +444,9 @@ function leaveChanko() {
 }
 
 // ── the stable: between scrolls, spend envelopes and choose what to wear and how to throw
+// nothing to spend and nothing bought yet: the stable has nothing to show, so go straight to the ring
+const firstRun = () => META.env === 0 && Object.keys(META.own).every(k => k === 'pendulum' || k === 'kaki');
+function toStable() { if (firstRun()) leaveStable(); else go(startStable); }
 function startStable() { G.scene = 'stable'; G.st = G.now; G.stab = G.stab || { tab: 0 }; G.stab.msg = null; }
 function leaveStable() {
   SFX.drum(1); pluck(4);
@@ -574,7 +578,7 @@ const q12 = t => Math.floor(t * 12) / 12; // figures step on twos
 // who holds what pose: [you, him]. Momentum shows for a moment after every mark.
 function sidePoses() {
   const sc = G.scene, n = G.now;
-  if (sc === 'title' || sc === 'howto' || sc === 'intro' || sc === 'final' || sc === 'stable' || sc === 'chanko') return ['squat', 'squat'];
+  if (sc === 'title' || sc === 'intro' || sc === 'final' || sc === 'stable' || sc === 'chanko') return ['squat', 'squat'];
   if (sc === 'result') return RS.win ? ['drive', 'fall'] : ['fall', 'drive'];
   if (sc === 'throw') return TH.phase !== 'done' ? ['throwing', 'lock'] : TH.q >= .5 ? ['throwing', 'thrown'] : ['reel', 'drive'];
   if (n - G.st < .45) return ['squat', 'squat'];
@@ -632,7 +636,6 @@ function render() {
   if (sc === 'bout' || sc === 'throw' || sc === 'result') drawHUD();
   if (sc === 'result') drawResult();
   if (sc === 'title') drawTitle();
-  if (sc === 'howto') drawHowto();
   if (sc === 'final') drawFinal();
   UI = [];
   if (sc === 'stable') drawStable();
@@ -646,7 +649,7 @@ function render() {
 function drawPair() {
   const sc = G.scene, n = G.now, tq = q12(n), [pp, op] = sidePoses();
   let cx = W / 2 + G.posE * LAY.travel, gap = LAY.gap;
-  if (sc === 'title' || sc === 'howto' || sc === 'intro' || sc === 'final' || sc === 'stable' || sc === 'chanko') gap *= 1.9;
+  if (sc === 'title' || sc === 'intro' || sc === 'final' || sc === 'stable' || sc === 'chanko') gap *= 1.9;
   if (sc === 'bout') { const t = clamp((n - G.st - .35) / .4); gap *= lerp(1.9, 1, t * t); }
   cx += 12 * (Math.max(0, 1 - (n - G.lastHitT) / .25) - Math.max(0, 1 - (n - G.lastMissT) / .25)); // the shove of each mark
   const ph = G.ph, C = G.clash, ct = C ? n - C.t0 : 9;
@@ -657,7 +660,7 @@ function drawPair() {
   if (C && ct < CLASH.impact) { const g = clamp((ct - CLASH.lean * .5) / (CLASH.impact - CLASH.lean * .5)); gap *= 1 + .16 * Math.sin(g * Math.PI * .92); } // they draw back… and slam
   const bs = bodyScale(G.run.mass); // you, at your size: a bigger man stands a little further back to meet him
   let px = cx - gap - (bs - 1) * 70 + strain, ox = cx + gap + strain, py = 0, oy = 0, pr = 0, orr = 0, pa = 1, oa = 1;
-  if (sc === 'title' || sc === 'howto') pa = oa = .35;
+  if (sc === 'title') pa = oa = .35;
   if (sc === 'result') {
     const p = clamp((n - RS.t0) / 1.1);
     if (RS.win) { ox += 70 * p; oy += 90 * p * p; orr = .7 * p; oa = 1 - .6 * p; }
@@ -699,11 +702,16 @@ function drawTally(ce, cam) {
   if (!C && esc > 1 && ph.len) { // the stakes, stamped beside the tally as the phrase opens
     const age = G.now - (ph.builtT || ph.t0), z = 1 + 1.2 * Math.max(0, 1 - age / .3), hot = esc >= 2;
     ctx.save(); ctx.translate(x0 + (n - 1) * sp + 44, y + 1); ctx.scale(z, z);
-    ctx.globalAlpha = fadeIn * clamp(age * 6); ctx.font = `600 ${hot ? 24 : 21}px ${SC}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.globalAlpha = fadeIn * clamp(age * 6); ctx.font = `600 ${hot ? 32 : 27}px ${SC}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.fillStyle = hot ? `rgb(${VERMILION.join(',')})` : PIG.sumi; ctx.fillText('×' + +esc.toFixed(2), 0, 0); ctx.restore();
   }
   const spare = ph.spare || 0, missed = ph.tally.filter(t => t.q === 'miss').length;
-  if (!C && spare) { const left = Math.max(0, spare - missed); txt(left ? `${left} to spare` : 'none to spare', x0 - 26, y + 1, 17, { align: 'right', a: fadeIn * (left ? .7 : .9), color: left ? undefined : `rgb(${VERMILION.join(',')})` }); }
+  if (!C && spare) { // the misses he'll let go, as faint strokes waiting beside the tally
+    const left = Math.max(0, spare - missed);
+    ctx.save(); ctx.globalAlpha = fadeIn * .3; ctx.strokeStyle = `rgb(${INK})`; ctx.lineCap = 'round'; ctx.lineWidth = 4;
+    for (let i = 0; i < left; i++) { const x = x0 - 34 - i * 24, d = 7; ctx.beginPath(); ctx.moveTo(x - d, y - d); ctx.lineTo(x + d, y + d); ctx.moveTo(x + d, y - d); ctx.lineTo(x - d, y + d); ctx.stroke(); }
+    ctx.restore();
+  }
   let missN = 0;
   for (let i = 0; i < n; i++) {
     const r = ph.tally[i]; let x = x0 + i * sp, yy = y, s = 1, a = fadeIn;
@@ -732,24 +740,19 @@ function drawLetterbox(ce, bandY) {
 // what the phrase was worth, called over the ring as the step lands
 function drawVerdict(ce, bandY) {
   const C = G.clash, t = G.now - C.t0, ph = G.ph, y0 = bandY + 54;
-  const pre = clamp((t - .1) / .2) * (t < CLASH.impact ? 1 : 0);
   const words = { flawless: ['一気', 'in one breath'], push: ['寄り', 'he gives ground'], broken: ['崩れ', 'driven back'] }[C.kind];
   const red = !C.win, col = red ? `rgb(${VERMILION.join(',')})` : undefined;
   // before the hit: the tally read out
-  if (pre) label(`${ph.perf + ph.good} landed · ${ph.miss} missed${ph.miss && C.win ? ' (shrugged off)' : ''}${C.esc > 1 ? ' · ×' + +C.esc.toFixed(2) : ''}`, W / 2, y0 + 50, 22, { a: pre * ce, mark: false });
   if (t >= CLASH.impact) {
     const age = t - CLASH.impact, a = clamp(age * 8) * clamp((CLASH.dur - .2 - t) / .3) * ce, z = 1 + .5 * Math.max(0, 1 - age / .18);
     ctx.save(); ctx.translate(W / 2, y0); ctx.scale(z, z);
     ctx.globalAlpha = a; ctx.font = `68px ${CAL}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = red ? `rgb(${VERMILION.join(',')})` : PIG.sumi; ctx.fillText(words[0], 0, 0); ctx.restore();
-    label(words[1], W / 2, y0 + 58, 26, { a, weight: 600, color: col, mark: !red });
-    // the step itself, as ground on the ring
-    const steps = Math.abs(C.delta) / .1;
+    label(words[1], W / 2, y0 + 62, FS.m, { a, weight: 600, color: col, mark: !red });
     const edge = C.to <= -1 ? 'out of the ring' : C.to >= 1 ? 'he goes over the straw' : C.to <= -.66 ? 'your heel is on the straw' : C.to >= .66 ? 'his heel is on the straw' : '';
-    if (edge) txt(edge, W / 2, y0 + 96, 21, { a: a * (.65 + .35 * Math.sin(G.now * 12)), weight: 600, color: C.to < 0 ? `rgb(${VERMILION.join(',')})` : undefined });
-    else txt(`${C.win ? '▶' : '◀'} ${steps >= 3 ? 'a great step' : steps >= 2 ? 'a step' : 'half a step'} ${C.win ? 'forward' : 'back'}`, W / 2, y0 + 96, 19, { a: a * .85, color: col });
+    if (edge) txt(edge, W / 2, y0 + 104, FS.s, { a: a * (.65 + .35 * Math.sin(G.now * 12)), weight: 600, color: C.to < 0 ? `rgb(${VERMILION.join(',')})` : undefined });
   }
-  ringTrack(y0 + 134, ce * clamp((t - .1) / .25), C);
+  ringTrack(y0 + 140, ce * clamp((t - .1) / .25), C);
 }
 // the ring from above, flattened to a line: your straw, his straw, and where the two of you stand
 function ringTrack(y, a, C) {
@@ -765,14 +768,11 @@ function ringTrack(y, a, C) {
   }
   inkRing(xf, y, 7, 2, .4); blot(ctx, xn, y, 9, .95, 0, 1, 77);
   ctx.restore();
-  txt('you', x0 - 30, y, 16, { a: a * .7 }); txt(OPPd().kanji, x1 + 32, y, 17, { font: CAL, italic: false, a: a * .7 });
 }
 
 function drawHUD() {
   const n = G.now, op = OPPd();
   // the two ends of the ring: yours on the left, his on the right
-  txt('you', LAY.ringL + 34, LAY.ringY + 82, 18, { a: .6 * (1 - camEnv()) });
-  txt(op.kanji, LAY.ringR - 34, LAY.ringY + 82, 20, { font: CAL, italic: false, a: .65 * (1 - camEnv()) });
   // his title slip, top right, tabbed in his colour
   const ce = camEnv();
   { const cx = W - 44, w = 50, y0 = 22 - ce * 260, ks = 30, h = op.kanji.length * ks * 1.04 + 30;
@@ -780,11 +780,11 @@ function drawHUD() {
     ctx.fillStyle = PIG.sumi; ctx.font = `${ks}px ${CAL}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     [...op.kanji].forEach((c, i) => ctx.fillText(c, cx, y0 + 20 + ks * .55 + i * ks * 1.04)); }
   // spirit: three pips at the head of the scroll
-  if (ce < .05) for (let i = 0; i < 3; i++) { const f = Math.max(0, Math.min(1, G.spirit / (100 / 3) - i)); blot(ctx, W / 2 + (i - 1) * 22, 32, 2.5 + 4.5 * f, .25 + .67 * f, 0, 1, i + 30); }
+  if (ce < .05) for (let i = 0; i < 3; i++) { const f = Math.max(0, Math.min(1, G.spirit / (100 / 3) - i)); blot(ctx, W / 2 + (i - 1) * 34, 40, 4 + 7 * f, .35 + .6 * f, 0, 1, i + 30); }
   // the unbroken chain of marks
-  if (G.combo >= 3 && G.scene === 'bout' && !ce) { txt(String(G.combo), 30, 34, 30, { align: 'left', font: SC, italic: false, weight: 600, a: .8 }); txt('unbroken', 30, 60, 15, { align: 'left', a: .6 }); }
+  if (G.combo >= 3 && G.scene === 'bout' && !ce) txt(String(G.combo), 30, 42, 40, { align: 'left', font: SC, italic: false, weight: 600, a: .85 });
   // first-time instruction
-  if (G.hint && n - G.hint.t < 2.4) { const a = Math.min(1, (n - G.hint.t) * 6) * Math.min(1, (2.4 - (n - G.hint.t)) * 3); label(G.hint.text, W / 2, LAY.hintY, 19, { a, lift: -6 * (1 - Math.min(1, (n - G.hint.t) * 6)) }); }
+  if (G.hint && n - G.hint.t < 2.4) { const a = Math.min(1, (n - G.hint.t) * 6) * Math.min(1, (2.4 - (n - G.hint.t)) * 3); label(G.hint.text, W / 2, LAY.hintY, FS.s, { a, lift: -6 * (1 - Math.min(1, (n - G.hint.t) * 6)) }); }
   // one word, rising off whoever it happened to
   for (const p of G.pops) {
     const age = n - p.t0; if (age > .8) continue;
@@ -815,7 +815,7 @@ function drawThrow() {
   if (k === 'twin' && TH.phase === 'aim') { const c = TWIN_C[TH.stage]; ctx.fillStyle = `rgb(${VERMILION.join(',')})`; ctx.fillRect(bx(c) - 5, y + 8, 10, 10); } // the black you're after
   if (k === 'draw' && TH.phase === 'aim') { // the drawn length, brushed behind the needle
     if (TH.held) { ctx.save(); ctx.strokeStyle = `rgba(${VERMILION.join(',')},.55)`; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(bx(0), y + 62); ctx.lineTo(bx(TH.u), y + 62); ctx.stroke(); ctx.restore(); }
-    else if (!G.cue) txt('press and hold', W / 2, y + 86, 19, { a: .6 + .3 * Math.sin(G.now * 6) });
+    else if (!G.cue) txt('press and hold', W / 2, y + 90, FS.s, { a: .6 + .3 * Math.sin(G.now * 6) });
   }
   if (TH.phase !== 'done') needle(TH.u, y);
 }
@@ -837,7 +837,7 @@ function drawLoading() {
   vtxt('墨を磨る', W / 2, H * .3, 52, .8);
   ctx.strokeStyle = `rgba(${INK},.85)`; ctx.lineWidth = 6; ctx.lineCap = 'round';
   ctx.beginPath(); ctx.moveTo(W / 2 - 110, H * .58); ctx.lineTo(W / 2 - 110 + 220 * p, H * .58 - 3 * Math.sin(p * 3)); ctx.stroke();
-  txt('grinding the ink…', W / 2, H * .63, 22, { a: .75 });
+  txt('grinding the ink…', W / 2, H * .63, FS.m, { a: .85 });
 }
 const easeOut = t => 1 - Math.pow(1 - clamp(t), 3);
 const backOut = t => { t = clamp(t); return 1 + 2.7 * Math.pow(t - 1, 3) + 1.7 * Math.pow(t - 1, 2); };
@@ -960,15 +960,12 @@ function drawIntro() {
     ctx.save(); ctx.globalAlpha = pa; ctx.translate(0, 10 * (1 - pa));
     slip(ctx, 30, y0 - 10, W - 60, Math.min(206, H - 52 - y0));
     ctx.restore();
-    txt(`bout ${G.run.bout + 1}`, 52, y0 + 16, 20, { align: 'left', a: pa * .8, mark: true });
-    // how he measures up against you: 重 his weight vs your strength, 力 his power vs your body, 速 his pace vs your eye
-    const pips = (lab, r, x) => { const v = clamp(Math.round((r - .85) / .2) + 1, 1, 5); txt(lab, x, y0 + 16, 22, { font: CAL, italic: false, a: pa * .75 }); for (let i = 0; i < 5; i++) blot(ctx, x + 22 + i * 12, y0 + 17, i < v ? 4.5 : 2.6, (i < v ? (v >= 4 ? .95 : .8) : .25) * pa, 0, 1, i + v * 5); };
-    const R = G.run; pips('重', 1 / leverage(R, op), W - 318); pips('力', 1 / footing(R, op), W - 218); pips('速', markSpeed(R, op), W - 118);
+    txt(`bout ${G.run.bout + 1}`, 52, y0 + 16, FS.s, { align: 'left', a: pa * .85, mark: true });
   }
   const na = easeOut((n - 1.0) / .3);
   if (na) txt(op.name, lerp(10, 52, na), y0 + 58, 62, { align: 'left', a: na, italic: false, font: SC, weight: 600 });
   if (pa) { ctx.fillStyle = op.look.mawashi; ctx.globalAlpha = .9 * na; ctx.fillRect(52, y0 + 84, 150 * clamp((n - 1.15) / .25), 5); ctx.globalAlpha = 1; } // his colour, as a printed rule
-  const ea = easeOut((n - 1.3) / .3); if (ea) txt(op.line, 52, y0 + 110, 22, { align: 'left', a: ea * .9 });
+  const ea = easeOut((n - 1.3) / .3); if (ea) txt(op.line, 52, y0 + 112, FS.s, { align: 'left', a: ea * .9 });
   if (G.gate || n > GATE_T) drawGate(n);
 }
 // the practice tray: his marks, one at a time. New ones are tagged 新 with their name.
@@ -979,9 +976,9 @@ function drawGate(n) {
   slip(ctx, 22, y, W - 44, H - 22 - y);
   ctx.fillStyle = op.look.mawashi; ctx.fillRect(28, y + 6, W - 56, 6);
   txt(op.name, 44, y + 40, 30, { align: 'left', italic: false, font: SC, weight: 600 });
-  // what his phrases will ask of you
-  const [lo, hi] = phraseLen(G.run, op), s0 = spareFor(G.run, op, lo), s1 = spareFor(G.run, op, hi);
-  txt(`phrases of ${lo === hi ? lo : lo + '–' + hi} · ${s1 ? `${s0 === s1 ? s1 : s0 + '–' + s1} may be missed` : 'every mark must land'}`, W - 44, y + 70, 17, { align: 'right', a: .7 });
+  // how he measures up against you: 重 his weight vs your strength, 力 his power vs your body, 速 his pace vs your eye
+  const pips = (lab, r, x) => { const v = clamp(Math.round((r - .85) / .2) + 1, 1, 5); txt(lab, x, y + 80, 26, { font: CAL, italic: false, a: .85 }); for (let i = 0; i < 5; i++) blot(ctx, x + 24 + i * 12, y + 81, i < v ? 4.5 : 2.6, i < v ? (v >= 4 ? .95 : .8) : .25, 0, 1, i + v * 5); };
+  const R = G.run; pips('重', 1 / leverage(R, op), W - 300); pips('力', 1 / footing(R, op), W - 208); pips('速', markSpeed(R, op), W - 116);
   if (!g) return;
   // one pip per mark: filled as you play it
   for (let i = 0; i < g.list.length; i++) { const x = W - 50 - (g.list.length - 1 - i) * 24; if (i < g.i) blot(ctx, x, y + 40, 8, .9, 0, 1, i + 90); else inkRing(x, y + 40, 7, 2.5, i === g.i ? .8 : .35); }
@@ -990,9 +987,9 @@ function drawGate(n) {
   if (!g.doneT && isNew) { // 新: the new mark's name, stamped
     ctx.fillStyle = `rgb(${VERMILION.join(',')})`; ctx.fillRect(44, y + 66, 26, 26);
     ctx.fillStyle = PIG.cream; ctx.font = `20px ${CAL}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('新', 57, y + 80);
-    txt(MECH_NAME[m], 80, y + 79, 24, { align: 'left', weight: 600 });
+    txt(MECH_NAME[m], 80, y + 79, FS.m, { align: 'left', weight: 600 });
   }
-  if (g.miss && G.now - g.miss < .6) txt('again', W - 60, y + 96, 22, { align: 'right', weight: 600, a: 1 - (G.now - g.miss) / .6, color: `rgb(${VERMILION.join(',')})` });
+  if (g.miss && G.now - g.miss < .6) txt('again', W - 60, y + 112, FS.m, { align: 'right', weight: 600, a: 1 - (G.now - g.miss) / .6, color: `rgb(${VERMILION.join(',')})` });
   ctx.save(); ctx.beginPath(); ctx.rect(22, y + 50, W - 44, H - 72 - y); ctx.clip(); drawNotes(); ctx.restore();
   if (g.doneT) label('hakkeyoi!', W / 2, (G.gateField.y0 + G.gateField.y1) / 2, 40, { a: clamp((G.now - g.doneT) * 5), weight: 600 });
 }
@@ -1026,50 +1023,32 @@ function drawResult() {
     ctx.fillStyle = (RS.win ? playerLook() : OPPd().look).mawashi; ctx.fillRect(W / 2 - 164, cy - 90, 328, 8); // the winner's colour
     ctx.drawImage(s.c, W / 2 - z / 2, cy - z / 2, z, z);
     txt(RS.win ? 'victory' : 'defeat', W / 2, cy + 110, 34, { weight: 600 });
-    txt(`${RS.km[0]} — ${RS.km[1]}`, W / 2, cy + 150, 22, { a: .85, mark: true });
+    txt(RS.km[0], W / 2, cy + 152, FS.m, { a: .9, mark: true });
     if (RS.env && n > .9) { const e = clamp((n - .9) / .2); envChip(`+${RS.env}`, W / 2 + 118, cy - 52, 1 + .4 * (1 - e), e); }
-    if (n > 1.4) txt(RS.win ? 'tap for the chanko table' : 'tap to see your rank', W / 2, cy + 190, 20, { a: .5 + .3 * Math.sin(G.now * 3) });
+    if (n > 1.4) txt('tap', W / 2, cy + 192, FS.s, { a: .5 + .3 * Math.sin(G.now * 3) });
   }
 }
 function drawTitle() {
   const n = G.now, y0 = LAY.fieldY0;
   const c = vcartouche(ctx, W - 76, y0 + 30, '墨土俵', '相撲絵', { w: 96, size: 66, ssize: 24, font: CAL });
   ctx.drawImage(ST.seals['墨'].c, W - 76 - 32, c.y0 + c.h + 12, 64, 64);
-  slip(ctx, 26, y0 + 34, 330, 140);
+  slip(ctx, 26, y0 + 34, 330, 132);
   txt('Sumi Dohyō', 44, y0 + 72, 48, { align: 'left', italic: false, font: SC, weight: 600 });
   ctx.fillStyle = PIG.kaki; ctx.fillRect(44, y0 + 98, 120, 4);
-  txt('the ring of ink', 46, y0 + 122, 25, { align: 'left' });
-  txt('an endless scroll of bouts', 46, y0 + 152, 19, { align: 'left', a: .75 });
-  label('tap to begin', W / 2 - 50, LAY.fieldY1 - 90, 24, { a: .65 + .35 * Math.sin(n * 2.5) });
-}
-function drawHowto() {
-  ctx.fillStyle = 'rgba(243,237,223,.88)'; ctx.fillRect(0, 0, W, H);
-  vtxt('心得', W - 56, 60, 46, .9);
-  txt('Play a phrase of marks below; then watch it land above.', 36, 70, 20, { align: 'left', a: .85 });
-  let y = 130;
-  y = wrap('Before each bout, play each of his marks once on the practice tray. Get one wrong and it comes back. New marks are stamped 新.', 36, y, W - 80, 20) + 34;
-  y = wrap('A clean phrase drives him a step back across the ring. Miss more marks than he allows and he drives you back hard. Every clash pushes harder than the last. Land enough and the red seal appears: tap it, then tap as the needle crosses the black to throw him.', 36, y, W - 80, 20) + 34;
-  y = wrap('Every opponent is new. Lose once and the scroll ends: your rank is how many bouts you won.', 36, y, W - 80, 20) + 34;
-  y = wrap('You begin each scroll light. Every win pays kenshō envelopes (賞) and sets the chanko table: eat one dish, keep it all scroll. Feasts make you heavier and harder to drive back; other dishes make you stronger, sharper-eyed, surer-footed.', 36, y, W - 80, 20) + 34;
-  wrap('Envelopes are kept when you lose. Spend them in the stable on a bigger frame, training, new throws and new belts. Each man is heavier, stronger and quicker than the last.', 36, y, W - 80, 20);
-  txt('tap to begin', W / 2, H - 50, 24, { a: .55 + .35 * Math.sin(G.now * 2.5) });
-}
-function wrap(s, x, y, maxW, size) {
-  ctx.save(); ctx.font = `italic 500 ${size}px ${SERIF}`; const words = s.split(' '); let line = '';
-  for (const w of words) { const t = line ? line + ' ' + w : w; if (ctx.measureText(t).width > maxW && line) { txt(line, x, y, size, { align: 'left', a: .85 }); y += size * 1.15; line = w; } else line = t; }
-  if (line) txt(line, x, y, size, { align: 'left', a: .85 }); ctx.restore(); return y;
+  txt('the ring of ink', 46, y0 + 130, FS.m, { align: 'left' });
+  label('tap to begin', W / 2 - 50, LAY.fieldY1 - 90, FS.m, { a: .65 + .35 * Math.sin(n * 2.5) });
 }
 function drawFinal() {
   const n = G.now - G.st, a = Math.min(1, n * 1.5), R = G.run, rk = rankFor(R.wins), best = rankFor(R.best || 0);
   ctx.fillStyle = `rgba(243,237,223,${.9 * a})`; ctx.fillRect(0, 0, W, H);
   ctx.save(); ctx.globalAlpha = a; vcartouche(ctx, W / 2, H * .06, rk[2], '番付', { w: 112, size: 72, ssize: 26, font: CAL, tab: PIG.kaki }); ctx.restore();
   txt(rk[1], W / 2, H * .52, 46, { a, italic: false, font: SC, weight: 600 });
-  txt(`${R.wins} ${R.wins === 1 ? 'bout' : 'bouts'} won · beaten by ${R.beatenBy || 'the ring'}`, W / 2, H * .52 + 42, 22, { a });
-  txt(`${R.perfect} perfect strokes · ${R.miss} missed`, W / 2, H * .52 + 82, 20, { a: a * .8, mark: true });
-  txt(`best scroll: ${R.best || 0} won · ${best[1]}`, W / 2, H * .52 + 114, 19, { a: a * .7 });
-  if (R.envRun) envChip(`+${R.envRun} this scroll · ${META.env} in the stable`, W / 2, H * .52 + 150, 1, a * clamp((n - .5) / .3));
-  else if (n > .6) ctx.drawImage(ST.seals['墨'].c, W / 2 - 40, H * .52 + 146, 80, 80);
-  if (n > 1.5) txt('tap to return to the stable', W / 2, H - 70, 22, { a: .5 + .3 * Math.sin(G.now * 3) });
+  txt(`${R.wins} won · beaten by ${R.beatenBy || 'the ring'}`, W / 2, H * .52 + 46, FS.m, { a });
+  if (R.wins && R.wins >= (R.best || 0) && R.wins > (R.prevBest || 0)) txt('new best', W / 2, H * .52 + 88, FS.s, { a, weight: 600, mark: true, color: `rgb(${VERMILION.join(',')})` });
+  else if (R.best) txt(`best · ${best[1]}`, W / 2, H * .52 + 88, FS.s, { a: a * .85 });
+  if (R.envRun) envChip(`+${R.envRun}`, W / 2, H * .52 + 140, 1.2, a * clamp((n - .5) / .3));
+  else if (n > .6) ctx.drawImage(ST.seals['墨'].c, W / 2 - 40, H * .52 + 130, 80, 80);
+  if (n > 1.5) txt('tap', W / 2, H - 70, FS.s, { a: .5 + .3 * Math.sin(G.now * 3) });
 }
 // ───────────────────────────────── the roguelite screens
 // an envelope count: a small red 賞 seal and the number beside it
@@ -1100,11 +1079,10 @@ function menuRow(y, h, o) {
   if (o.kanji) { const s = kseal(o.kanji, 56); ctx.drawImage(s.c, x0 + 12, y + (h - 56) / 2, 56, 56); }
   ctx.restore();
   const tx = x0 + 84, a = (o.a ?? 1) * dim, right = x1 - 18;
-  txt(o.name, tx, y + 26, 25, { align: 'left', italic: false, font: SC, weight: 600, a });
-  const lines = wrapLines(o.text, right - tx - (o.rw || 96), `italic 500 16px ${SERIF}`).slice(0, 2);
-  lines.forEach((l, i) => txt(l, tx, y + 52 + i * 18, 16, { align: 'left', a: a * .8 }));
-  if (o.state) txt(o.state, right, y + 26, 19, { align: 'right', italic: o.stateItalic !== false, weight: 600, a: (o.a ?? 1), color: o.stateRed ? `rgb(${VERMILION.join(',')})` : undefined, font: o.stateFont });
-  if (o.cost != null) envChip(String(o.cost), right, y + 26, .85, (o.a ?? 1) * (o.poor ? .4 : 1), 'right');
+  txt(o.name, tx, y + 28, FS.m, { align: 'left', italic: false, font: SC, weight: 600, a });
+  txt(o.text, tx, y + 58, FS.s, { align: 'left', a: a * .85 });
+  if (o.state) txt(o.state, right, y + 28, FS.s, { align: 'right', italic: o.stateItalic !== false, weight: 600, a: (o.a ?? 1), color: o.stateRed ? `rgb(${VERMILION.join(',')})` : undefined, font: o.stateFont });
+  if (o.cost != null) envChip(String(o.cost), right, y + 28, .95, (o.a ?? 1) * (o.poor ? .4 : 1), 'right');
   if (o.pips) for (let i = 0; i < o.pips[1]; i++) { const px = right - (o.pips[1] - 1 - i) * 16 - 6; if (i < o.pips[0]) blot(ctx, px, y + h - 22, 5, .85 * a, 0, 1, i + 40); else inkRing(px, y + h - 22, 4.5, 2, .4 * a); }
 }
 
@@ -1114,22 +1092,16 @@ function drawStable() {
   if (a < 1) return;
   txt('the stable', 36, 52, 42, { align: 'left', italic: false, font: SC, weight: 600 });
   ctx.fillStyle = PIG.kaki; ctx.fillRect(38, 76, 110, 4);
-  txt('spend what the ring has paid you', 38, 100, 18, { align: 'left', a: .7 });
   envChip(String(META.env), W - 40, 52, 1.15, 1, 'right');
-  // what you'll walk out with
-  const mw = MAWASHI_DEFS[META.equip.mawashi], mt = METERS[META.equip.meter];
-  txt(`body ${startMass().toFixed(2)} → ${maxMass().toFixed(2)}  ·  ${mt.name}  ·  ${mw.name} belt`, W / 2, 136, 18, { a: .85 });
-  ctx.fillStyle = mw.color; ctx.fillRect(W / 2 - 90, 150, 180, 4);
   // tabs
   TABS.forEach(([name, kj], i) => {
-    const cx = W / 2 + (i - (TABS.length - 1) / 2) * 125, on = T.tab === i, y = 190;
-    txt(kj, cx - 38, y, 26, { font: CAL, italic: false, a: on ? 1 : .45 });
-    txt(name, cx - 18, y, 22, { align: 'left', a: on ? 1 : .5, weight: 600 });
-    if (on) { ctx.fillStyle = `rgb(${VERMILION.join(',')})`; ctx.fillRect(cx - 52, y + 18, 104, 4); }
+    const cx = W / 2 + (i - (TABS.length - 1) / 2) * 125, on = T.tab === i, y = 140;
+    txt(name, cx, y, FS.m, { a: on ? 1 : .5, weight: 600 });
+    if (on) { ctx.fillStyle = `rgb(${VERMILION.join(',')})`; ctx.fillRect(cx - 44, y + 20, 88, 4); }
     btn(cx - 60, y - 24, cx + 60, y + 26, () => { if (T.tab !== i) { T.tab = i; T.msg = null; SFX.clack(); } });
   });
   // rows
-  const ids = TABS[T.tab][2], y0 = 228, rh = Math.min(92, (H - 120 - y0) / ids.length - 8);
+  const ids = TABS[T.tab][2], y0 = 184, rh = Math.min(92, (H - 120 - y0) / ids.length - 8);
   ids.forEach((id, i) => {
     const y = y0 + i * (rh + 8), cost = shopCost(id), o = { a: 1 };
     if (UPGRADES[id]) {
@@ -1154,8 +1126,8 @@ function drawStable() {
   });
   // out the door
   const by = H - 62;
-  label('begin a new scroll', W / 2, by, 28, { weight: 600, a: .85 + .15 * Math.sin(G.now * 2.5) });
-  btn(W / 2 - 170, by - 28, W / 2 + 170, by + 28, leaveStable);
+  label('begin a new scroll', W / 2, by, FS.l, { weight: 600, a: .85 + .15 * Math.sin(G.now * 2.5) });
+  btn(W / 2 - 190, by - 32, W / 2 + 190, by + 32, leaveStable);
 }
 
 function drawChanko() {
@@ -1164,11 +1136,10 @@ function drawChanko() {
   if (a < 1 || !C) return;
   txt('the chanko table', 36, 52, 40, { align: 'left', italic: false, font: SC, weight: 600 });
   ctx.fillStyle = playerLook().mawashi; ctx.fillRect(38, 76, 110, 4);
-  txt(C.picked == null ? 'you won. eat one dish — it stays with you all scroll' : 'tap to face the next man', 38, 100, 18, { align: 'left', a: .75 });
   envChip(String(META.env), W - 40, 52, 1, 1, 'right');
   // the body: a brushed track from light to the heaviest you could ever be, your cap ticked, you blotted on it
-  const ty = 146, X0 = 110, X1 = W - 50, X = m => lerp(X0, X1, clamp((m - 1) / .8));
-  txt('body', 38, ty, 20, { align: 'left', weight: 600 });
+  const ty = 120, X0 = 110, X1 = W - 50, X = m => lerp(X0, X1, clamp((m - 1) / .8));
+  txt('body', 38, ty, FS.s, { align: 'left', weight: 600 });
   ctx.save(); ctx.lineCap = 'round';
   ctx.strokeStyle = `rgba(${INK},.18)`; ctx.lineWidth = 10; ctx.beginPath(); ctx.moveTo(X0, ty); ctx.lineTo(X1, ty); ctx.stroke();
   ctx.strokeStyle = `rgba(${INK},.35)`; ctx.beginPath(); ctx.moveTo(X0, ty); ctx.lineTo(X(maxMass()), ty); ctx.stroke();
@@ -1176,15 +1147,10 @@ function drawChanko() {
   ctx.strokeStyle = `rgba(${INK},.9)`; ctx.beginPath(); ctx.moveTo(X0, ty); ctx.lineTo(X(mNow), ty); ctx.stroke();
   ctx.fillStyle = `rgb(${VERMILION.join(',')})`; ctx.fillRect(X(maxMass()) - 2, ty - 13, 4, 26);
   ctx.restore();
-  txt(`${mNow.toFixed(2)} · ${MASS_WORDS[massTier(mNow)]}`, X0, ty + 26, 17, { align: 'left', a: .75 });
-  if (R.tawara) txt(`俵 ×${R.tawara}`, X1, ty + 26, 17, { align: 'right', a: .75, font: CAL, italic: false });
-  const M = R.mods, bits = [`strength ×${M.str.toFixed(2)}`];
-  if (M.slow < 1) bits.push(`marks ${Math.round((1 - M.slow) * 100)}% slower`);
-  if (M.slack) bits.push(`${M.slack} shrugged off`);
-  if (M.clinch) bits.push(`phrases −${M.clinch}`);
-  txt(bits.join(' · '), X0, ty + 48, 17, { align: 'left', a: .75 });
+  txt(MASS_WORDS[massTier(mNow)], X0, ty + 30, FS.s, { align: 'left', a: .85 });
+  if (R.tawara) txt(`俵 ×${R.tawara}`, X1, ty + 30, FS.s, { align: 'right', a: .85, font: CAL, italic: false });
   // the dishes
-  const y0 = 214, rh = Math.min(118, (H - 150 - y0) / C.list.length - 12);
+  const y0 = 180, rh = Math.min(118, (H - 150 - y0) / C.list.length - 12);
   C.list.forEach((id, i) => {
     const B = BOONS[id], y = y0 + i * (rh + 12), picked = C.picked === i, other = C.picked != null && !picked, shown = (R.boons[id] || 0) + (picked ? 0 : 1);
     const inA = C.rollT ? clamp((G.now - C.rollT - i * .06) / .25) : clamp((n - .1 - i * .08) / .25);
@@ -1196,14 +1162,15 @@ function drawChanko() {
   });
   const by = H - 70;
   if (C.picked == null && lvl('reroll') && !R.rerolled) {
-    label('send the dishes back', W / 2, by, 22, { weight: 600 }); btn(W / 2 - 150, by - 24, W / 2 + 150, by + 24, rerollChanko);
+    label('send the dishes back', W / 2, by, FS.m, { weight: 600 }); btn(W / 2 - 170, by - 28, W / 2 + 170, by + 28, rerollChanko);
   }
+  if (C.picked != null && G.now - C.pickT > .6 && !C.grew) txt('tap', W / 2, by, FS.s, { a: .5 + .3 * Math.sin(G.now * 3) });
   if (C.picked != null && C.grew && G.now - C.pickT > .5) {
     const e = clamp((G.now - C.pickT - .5) / .25);
     label('you have grown', W / 2, by - 6, 30, { weight: 600, a: e, lift: -8 * (1 - e) });
   }
   // what you've eaten this scroll
-  const ate = Object.keys(R.boons); if (ate.length) txt(ate.map(k => BOONS[k].kanji + (R.boons[k] > 1 ? R.boons[k] : '')).join(' '), W / 2, H - 30, 20, { font: CAL, italic: false, a: .6 });
+  const ate = Object.keys(R.boons); if (ate.length) txt(ate.map(k => BOONS[k].kanji + (R.boons[k] > 1 ? R.boons[k] : '')).join(' '), W / 2, H - 30, FS.s, { font: CAL, italic: false, a: .7 });
 }
 
 function drawTrans() {
