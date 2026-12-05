@@ -9,6 +9,8 @@ const PIG = {
   beni: '#b8412f', beniL: '#e3a08a', peach: '#efc4a8',
   ochre: '#cf9f4a', straw: '#c9a45c', clay: '#d8b77a', sand: '#e6d3a4',
   moss: '#6f7d4a', murasaki: '#5b3f6e', kaki: '#c4622d', storm: '#3d3848', stormL: '#8a8494',
+  indigo: '#2b3d5c', teal: '#2f6b68', ochreD: '#a8742e', beniD: '#8f2f25', ai: '#3f5f7f',
+  night: '#2a2540', nightL: '#6a6188', dusk: '#d99a4e', duskL: '#f0cf96', moon: '#f1e8cf', jade: '#7f9a7a', jadeL: '#c7d3b4',
 };
 const hexRGB = s => [parseInt(s.slice(1, 3), 16), parseInt(s.slice(3, 5), 16), parseInt(s.slice(5, 7), 16)];
 

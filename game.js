@@ -8,21 +8,21 @@ const CAL = "'Yuji Syuku', 'Yu Mincho', 'Hiragino Mincho ProN', serif", SERIF = 
 const LAY = {};
 let BG = null, SPR = { opp: null, pl: null }, ST = {};
 
-// chart: how his marks come — phrase length, spacing, how long each lives, the mix of kinds,
-// how hard he leans on you every second, and what a miss costs you
-const OPPS = [
-  { name: 'Iwayama', kanji: '岩山', line: 'the rock that does not move', look: { mawashi: PIG.moss, seed: 3, w: 1.05, belly: 1.1, head: 1, tone: 1, brow: 1 }, weight: 1,
-    chart: { n: [4, 5], gap: .78, rest: 1.25, life: 1.5, throwSpd: 1.5, pushRate: .012, dmg: .05, mix: { ring: 5, swipe: 3 } }, tip: ['Tap as the ring closes.', 'Swipe where the brush points.'] },
-  { name: 'Kurokumo', kanji: '黒雲', line: 'a black cloud that swallows the sun', look: { mawashi: PIG.murasaki, seed: 7, w: .98, belly: 1, head: .95, tone: 1.35, brow: 1.35, beard: true }, weight: 1.15,
-    chart: { n: [4, 6], gap: .62, rest: 1.05, life: 1.32, throwSpd: 1.8, pushRate: .02, dmg: .065, mix: { ring: 4, swipe: 3, hold: 2, drag: 2 } }, tip: ['Hold until the ink is gone.', 'Follow his stroke.'] },
-  { name: 'Ōarashi', kanji: '大嵐', line: 'the great storm off the northern sea', look: { mawashi: PIG.prussian, seed: 11, w: 1.12, belly: 1.15, head: 1.08, tone: 1.15, brow: 1.6, scar: true, wild: true, beard: true }, weight: 1.3,
-    chart: { n: [5, 7], gap: .5, rest: .85, life: 1.15, throwSpd: 2.1, pushRate: .028, dmg: .08, mix: { ring: 4, swipe: 3, hold: 2, drag: 3 } }, tip: ['A storm of marks.', 'Keep your count.'] },
-];
+// every opponent is generated (opponents.js); a run lasts until your first loss.
+// ?bout=N starts a run at bout N (and turns on the dev checks)
+const QS = new URLSearchParams(location.search), DEBUG = QS.has('bout');
+const START_BOUT = Math.max(0, (parseInt(QS.get('bout'), 10) || 1) - 1);
 const PLAYER_LOOK = { mawashi: PIG.kaki, seed: 21, w: .92, belly: .95, head: .95, tone: .85, brow: 1 };
 
-const G = { scene: 'loading', now: 0, oi: 0, pos: 0, posE: 0, spirit: 0, combo: 0, shake: 0, fx: [], pops: [], notes: [], hint: null, seen: new Set(), trans: null, total: { perfect: 0, miss: 0, wins: 0 }, loadDone: 0, loadTotal: 1, lastHitT: -9, lastMissT: -9 };
+const G = { scene: 'loading', now: 0, run: null, opp: null, pos: 0, posE: 0, spirit: 0, combo: 0, shake: 0, fx: [], pops: [], notes: [], hint: null, seen: new Set(), trans: null, loadDone: 0, loadTotal: 1, lastHitT: -9, lastMissT: -9 };
 let TH = {}, RS = {};
-const OPPd = () => OPPS[G.oi];
+const OPPd = () => G.opp;
+function newRun() {
+  G.run = { seed: 1 + Math.floor(Math.random() * 1e6), bout: START_BOUT, wins: 0, perfect: 0, miss: 0, used: new Set() };
+  G.opp = genOpponent(G.run.seed, G.run.bout, G.run.used);
+}
+const BANZUKE = [[0, 'Jonokuchi', '序ノ口'], [1, 'Jonidan', '序二段'], [2, 'Sandanme', '三段目'], [3, 'Makushita', '幕下'], [5, 'Jūryō', '十両'], [7, 'Maegashira', '前頭'], [10, 'Komusubi', '小結'], [13, 'Sekiwake', '関脇'], [16, 'Ōzeki', '大関'], [20, 'Yokozuna', '横綱']];
+const rankFor = w => BANZUKE.filter(r => w >= r[0]).pop();
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = a => a[Math.floor(Math.random() * a.length)];
 
@@ -103,11 +103,10 @@ function buildStatic() {
   ST.slash = bake(560, 200, K, L => { reseed(77); st(L, [[10, 150], [260, 95], [550, 60]], { w: 70, tone: TONE.jiao, dry: .62, prof: 'nail' }); });
   ST.shadow = bake(320, 60, K, L => mass(L.wet, ellipsePts(160, 30, 140, 16, 20), TONE.qing * 1.3, 4, 2));
   ST.bar = bake(W, 80, K, L => throwBar(L));
-  ST.oseal = OPPS.map(o => sealSprite(o.kanji[0], 120));
   ST.seals = { 投: sealSprite('投', 88), 勝: sealSprite('勝', 150), 負: sealSprite('負', 150), 墨: sealSprite('墨', 70) };
-  printFor(G.oi);
+  if (G.opp) printFor();
 }
-function printFor(oi) { G.stage = bakeStage(oi); G.introPrint = bakeIntroPrint(oi); }
+function printFor() { const o = G.opp; G.stage = bakeStage(o.print); G.introPrint = bakeIntroPrint(o.print); o.seal = sealSprite(o.kanji[0], 120); }
 
 function landscape(L) {
   const base = LAY.ringY;
@@ -196,9 +195,9 @@ function figTasks(which) {
   const out = [];
   if (which === 'pl') { SPR.pl = {}; for (const [n, p] of Object.entries(SIDE_POSES)) out.push(() => SPR.pl[n] = bakeSide(p, PLAYER_LOOK, true)); }
   else {
-    SPR.opp = {}; const look = OPPS[which].look;
+    SPR.opp = {}; const look = G.opp.look;
     out.push(() => SPR.opp.front = bakeFig(OPP_POSES.idle, look, false)); // his portrait for the intro card
-    out.push(() => printFor(which)); // his print's colour blocks: the intro sheet and the stage
+    out.push(() => printFor()); // his print's colour blocks, his seal: the intro sheet and the stage
     for (const [n, p] of Object.entries(SIDE_POSES)) out.push(() => SPR.opp[n] = bakeSide(p, look, false));
   }
   return out;
@@ -214,32 +213,31 @@ function runQueue(tasks, done) {
 const inp = { down: false, t0: 0, key: false };
 function toL(e) { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H }; }
 cv.addEventListener('pointerdown', e => { e.preventDefault(); auInit(); try { cv.setPointerCapture(e.pointerId); } catch (_) { } const p = toL(e); Object.assign(inp, { down: true, t0: G.now, key: false }); onDown(p, e.pointerId); });
-cv.addEventListener('pointermove', e => { if (G.scene === 'bout') notesMove(toL(e), e.pointerId); });
+cv.addEventListener('pointermove', e => { if (G.scene === 'bout' || gateOn()) notesMove(toL(e), e.pointerId); });
 const up = (e, id) => { const p = e ? toL(e) : { x: W / 2, y: H / 2 }, was = inp.down; inp.down = false; onUp(p, id); if (was && G.now - inp.t0 < .3) onTap(p); };
 cv.addEventListener('pointerup', e => up(e, e.pointerId)); cv.addEventListener('pointercancel', e => { inp.down = false; onUp({}, e.pointerId); });
 cv.addEventListener('contextmenu', e => e.preventDefault());
 window.addEventListener('keydown', e => {
   if (e.repeat) return; auInit();
   const m = { ArrowLeft: 'L', ArrowRight: 'R', ArrowUp: 'U', ArrowDown: 'D', a: 'L', d: 'R', w: 'U', s: 'D' }[e.key];
-  if (m) { e.preventDefault(); if (G.scene === 'bout') notesKeySwipe(m); return; }
+  if (m) { e.preventDefault(); if (G.scene === 'bout' || gateOn()) notesKeySwipe(m); return; }
   if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); Object.assign(inp, { down: true, t0: G.now, key: true }); onDown({ x: W / 2, y: H / 2, key: true }, 'key'); }
 });
 window.addEventListener('keyup', e => { if ((e.key === ' ' || e.key === 'Enter') && inp.down) { e.preventDefault(); up(null, 'key'); } });
 
 function onDown(p, id) {
   if (G.trans || G.wipe) return;
-  if (G.scene === 'bout') { if (p.key) notesKeyDown(); else notesDown(p, id); }
+  if (G.scene === 'bout' || gateOn()) { if (p.key) notesKeyDown(); else notesDown(p, id); }
   else if (G.scene === 'throw' && !cueing()) throwTap();
 }
-function onUp(p, id) { if (G.scene === 'bout') notesUp(p, id); }
+function onUp(p, id) { if (G.scene === 'bout' || gateOn()) notesUp(p, id); }
 function onTap() {
   const sc = G.scene;
   if (G.trans || G.wipe) return;
   if (sc === 'title') { SFX.clack(); go(() => { G.scene = 'howto'; G.st = G.now; }); }
   else if (sc === 'howto' && G.now - G.st > .4) { pluck(4); go(() => startIntro()); }
-  else if (sc === 'intro' && G.now - G.st > .9) startWipe(startBout);
   else if (sc === 'result' && G.now - RS.t0 > 1.4) nextAfterResult();
-  else if (sc === 'final' && G.now - G.st > 1.5) go(() => { G.scene = 'title'; G.total = { perfect: 0, miss: 0, wins: 0 }; G.oi = 0; runQueue(figTasks(0)); });
+  else if (sc === 'final' && G.now - G.st > 1.5) go(() => { newRun(); G.scene = 'loading'; runQueue(figTasks('opp'), () => { G.scene = 'title'; }); });
 }
 
 // ───────────────────────────────── scenes
@@ -247,7 +245,8 @@ function go(fn) { G.trans = { t0: G.now, dur: .55, fn, done: false }; }
 function startIntro() {
   G.scene = 'intro'; G.st = G.now; G.pos = 0; G.posE = 0; G.spirit = Math.min(G.spirit, 0); G.combo = 0; G.fx = []; G.pops = []; G.hint = null; G.cue = null;
   G.bout = { perfect: 0, miss: 0 }; G.clash = null; G.ph = null; G.clashN = 0; G.lastHitT = G.lastMissT = -9; G.lastMove = null; G.lastBy = null;
-  notesReset();
+  notesReset(); G.notes = []; N.demo = false;
+  G.gate = { list: OPPd().mechs.slice(), i: 0, on: false, next: 0, doneT: 0 };
   // ink flung off him as he lands: [angle, distance, radius, delay]
   G.intro = { done: new Set(), b: Array.from({ length: 30 }, () => [rnd(0, Math.PI * 2), rnd(150, 300), rnd(2, 10), rnd(0, .12)]) };
   pluck(0, .5); pluck(4, .4, .25); pluck(7, .35, .5);
@@ -257,7 +256,29 @@ const INTRO_BEATS = [[0, () => SFX.whoosh()], [.45, () => { SFX.drum(1.3); G.ish
 // an ink curtain sweeps across; behind it the scene changes
 function startWipe(fn) { if (G.wipe) return; G.wipe = { t0: G.now, dur: .85, fn, done: false }; SFX.whoosh(); }
 // hakkeyoi: the two step in and lock; the first marks follow
-function startBout() { G.scene = 'bout'; G.st = G.now; G.clash = null; G.ph = null; G.clashN = 0; notesReset(1.5); SFX.clack(); SFX.drum(1.1); }
+// the gate: after his print lands, a tray rises with one of each of his marks. Play them all and the bout begins.
+const GATE_T = 2.1;
+const gateOn = () => G.scene === 'intro' && G.gate && G.gate.on && !G.wipe;
+const trayTop = () => Math.max(H * .62, H - 340);
+function gateUpdate(dt) {
+  const g = G.gate, t = G.now - G.st;
+  if (!g.on && !g.doneT && t >= GATE_T) {
+    g.on = true; N.demo = true; G.notes = []; N.own = {}; g.next = G.now + .35;
+    const ty = trayTop(); G.gateField = { x0: 100, x1: W - 100, y0: ty + 100, y1: H - 64 };
+  }
+  if (!g.on) return;
+  notesUpdate(dt);
+  if (g.doneT) { if (G.now - g.doneT > .7 && !G.wipe) { g.on = false; N.demo = false; startWipe(startBout); } return; }
+  if (G.now >= g.next && !G.notes.some(n => n.state !== 'done')) { demoSpawn(g.list[g.i]); g.next = Infinity; }
+}
+function gateResult(q, n) {
+  const g = G.gate; if (!g) return;
+  if (q === 'miss') { SFX.thud(); buzz(25); g.next = G.now + .45; g.miss = G.now; return; }
+  SFX.slap(); pluck(3 + g.i * 2); buzz(15); g.i++;
+  if (g.i >= g.list.length) { g.doneT = G.now; SFX.drum(1.1); }
+  else g.next = G.now + .5;
+}
+function startBout() { N.demo = false; G.gate = null; G.scene = 'bout'; G.st = G.now; G.clash = null; G.ph = null; G.clashN = 0; notesReset(1.5); SFX.clack(); SFX.drum(1.1); }
 
 // meter cue: a short beat before the throw meter runs. The bar paints on, the needle waits and quivers,
 // the world slows and the view leans in on the two of them; then the needle goes. Counted in real time.
@@ -312,7 +333,7 @@ function startClash() {
   const from = G.pos, to = Math.max(-1.05, Math.min(1.05, from + delta));
   ph.kind = 'clash'; ph.t0 = G.now; ph.perf = perf; ph.good = good; ph.miss = miss;
   G.clash = { t0: G.now, from, to, delta, kind, esc, win: delta > 0, fx: W / 2 + lerp(from, to, .4) * LAY.travel, hit: false, ended: false,
-    by: T.some(t => t.q === 'miss' && (t.type === 'drag' || t.type === 'hold')) ? 'force' : 'push' };
+    by: T.some(t => t.q === 'miss' && ['drag', 'hold', 'charge', 'grip'].includes(t.type)) ? 'force' : 'push' };
   G.notes = G.notes.filter(n => n.type !== 'seal'); G.hint = null;
   SFX.drum(.7); SFX.roll(CLASH.impact * .9);
 }
@@ -356,15 +377,15 @@ function endBout(win) {
   G.pos = Math.max(-1, Math.min(1, G.pos));
   const cam = !!G.clash; G.clash = null; G.scene = 'result'; RS = { cam, win, t0: G.now, km: KIMARITE[win ? G.lastMove || 'force' : G.lastBy || 'force'], stamped: false };
   G.hint = null; G.pops = []; G.cue = null; G.notes = []; notesClear();
-  if (win) { G.total.wins++; G.total.perfect += G.bout.perfect; } G.total.miss += G.bout.miss;
+  const R = G.run; if (win) R.wins++; R.perfect += G.bout.perfect; R.miss += G.bout.miss;
+  if (!win) { R.beatenBy = G.opp.name; try { R.best = Math.max(+localStorage.getItem('sumi-best') || 0, R.wins); localStorage.setItem('sumi-best', R.best); } catch (e) { R.best = R.wins; } }
   SFX.drum(1.3); if (win) { SFX.gong(); } else { SFX.drum(.8, .3); }
 }
 function nextAfterResult() {
   if (RS.win) {
-    if (G.oi >= OPPS.length - 1) { go(() => { G.scene = 'final'; G.st = G.now; SFX.gong(); }); return; }
-    G.oi++; G.spirit = 0;
-    go(() => { G.scene = 'loading'; runQueue(figTasks(G.oi), () => go(startIntro)); });
-  } else { G.spirit = 0; go(startIntro); }
+    G.run.bout++; G.opp = genOpponent(G.run.seed, G.run.bout, G.run.used); G.spirit = 0;
+    go(() => { G.scene = 'loading'; runQueue(figTasks('opp'), () => go(startIntro)); });
+  } else { G.spirit = 0; go(() => { G.scene = 'final'; G.st = G.now; SFX.gong(); }); }
 }
 
 // throw: the red seal opens a swing meter. The needle sweeps back and forth; tap it in the black.
@@ -413,7 +434,7 @@ function update(dt) {
   if (G.wipe) { const p = (G.now - G.wipe.t0) / G.wipe.dur; if (!G.wipe.done && p >= .5) { G.wipe.done = true; G.wipe.fn(); } if (p >= 1) G.wipe = null; }
   if (sc === 'intro') {
     const t = G.now - G.st; for (const [bt, f] of INTRO_BEATS) if (t >= bt && !G.intro.done.has(bt)) { G.intro.done.add(bt); f(); }
-    if (t > 8 && !G.trans) startWipe(startBout);
+    if (G.gate) gateUpdate(dt);
   }
   if (sc === 'bout') {
     if (G.clash) clashUpdate();
@@ -495,7 +516,7 @@ function render() {
   const zc = cueEnv();
   if (zc) { const z = 1 + .12 * zc, [fx, fy] = contact(); ctx.translate(fx, fy); ctx.scale(z, z); ctx.translate(-fx, -fy); }
   if (ce) { ctx.translate(W / 2, cam.fy + cam.dy); ctx.scale(cam.z, cam.z); ctx.translate(-cam.fx, -cam.fy); ctx.drawImage(G.stage || BG, 0, 0, W, H); } // the whole print leans in, sky and all
-  if (PRINTS[G.oi].rain) drawRain(LAY.ringY - 20, 1, .8);
+  if (G.opp.print.rain) drawRain(LAY.ringY - 20, 1, .8);
   spr(ST.dohyo, 0, LAY.ringY - 30);
   if (G.clash) drawSkid();
   drawPair();
@@ -705,15 +726,9 @@ const easeOut = t => 1 - Math.pow(1 - clamp(t), 3);
 const backOut = t => { t = clamp(t); return 1 + 2.7 * Math.pow(t - 1, 3) + 1.7 * Math.pow(t - 1, 2); };
 function reveal(s, x, y, w, h, r) { r = clamp(r); if (r > 0) ctx.drawImage(s.c, 0, 0, s.c.width * r, s.c.height, x, y, w * r, h); }
 // ── the intro is a woodblock print: key block (border) first, then each colour block lands, then he does
-// one impression per opponent: what the sky is doing behind him
-const PRINTS = [
-  { sky: PIG.beniL, sky2: PIG.peach, a: [.9, 0], to: .42, sun: PIG.beni, mist: [[.3, .3, .5, 18]], series: '初戦' },
-  { sky: PIG.storm, sky2: PIG.stormL, a: [.97, .05], to: .52, mist: [[.22, .17, .62, 22], [.7, .3, .55, 18], [.4, .43, .7, 16]], series: '二番' },
-  { sky: PIG.prussian, sky2: PIG.prussianL, a: [.97, .1], to: .5, rain: true, mist: [[.62, .4, .6, 18]], series: '結び' },
-];
 const SHEET = () => ({ x0: 10, y0: 10, x1: W - 10, y1: H - 10 });
-function bakeIntroPrint(oi) {
-  const P = PRINTS[oi], k = S * DPR, cw = cv.width, ch = cv.height, sh = SHEET(), fy = Math.round(H * .69);
+function bakeIntroPrint(P) {
+  const oi = P.seed, k = S * DPR, cw = cv.width, ch = cv.height, sh = SHEET(), fy = Math.round(H * .69);
   const out = {}, mk2 = () => { const c = mkCanvas(cw, ch); return [c, c.getContext('2d')]; };
   { // sky: a bokashi wiped down from the top, mist bands left as paper
     const [c, x] = mk2();
@@ -748,8 +763,8 @@ function drawRain(yMax, a, d) {
   ctx.restore();
 }
 // the stage during play: his impression's sky printed over the landscape (baked into one paper, no per-frame cost)
-function bakeStage(oi) {
-  const P = PRINTS[oi], k = S * DPR, cw = cv.width, ch = cv.height, rY = LAY.ringY;
+function bakeStage(P) {
+  const oi = P.seed, k = S * DPR, cw = cv.width, ch = cv.height, rY = LAY.ringY;
   const out = mkCanvas(cw, ch), ox = out.getContext('2d'); ox.drawImage(BG, 0, 0);
   const sky = mkCanvas(cw, ch), x = sky.getContext('2d');
   bokashi(x, 0, 0, cw, (rY - 30) * k, P.sky, P.a[0] * .85, 0, { rough: 18 * k, seed: oi * 7 + 5, col2: P.sky2 });
@@ -776,7 +791,7 @@ function sheetBorder() { // the key block: thick + thin ink rule
   ctx.lineWidth = 1.2; ctx.strokeRect(s.x0 + 6, s.y0 + 6, s.x1 - s.x0 - 12, s.y1 - s.y0 - 12);
 }
 function drawIntro() {
-  const n = G.now - G.st, op = OPPd(), I = G.intro, tq = q12(G.now), P = PRINTS[G.oi], B = G.introPrint, k = S * DPR, s = SHEET();
+  const n = G.now - G.st, op = OPPd(), I = G.intro, tq = q12(G.now), P = op.print, B = G.introPrint, k = S * DPR, s = SHEET();
   // the mount behind the sheet, then the sheet itself
   ctx.fillStyle = PIG.mount; ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = 'rgba(60,45,25,.25)'; ctx.fillRect(s.x0 + 3, s.y0 + 4, s.x1 - s.x0, s.y1 - s.y0);
@@ -819,7 +834,7 @@ function drawIntro() {
     ctx.restore();
   }
   const st1 = clamp((n - 1.05) / .2);
-  if (st1) { const z = 64 * lerp(1.35, 1, easeOut(st1)); ctx.globalAlpha = Math.min(1, st1 * 3); ctx.drawImage(ST.oseal[G.oi].c, cx + cw / 2 + 6, cy0 + slipH - 64 + (64 - z) / 2, z, z); ctx.globalAlpha = 1; }
+  if (st1) { const z = 64 * lerp(1.35, 1, easeOut(st1)); ctx.globalAlpha = Math.min(1, st1 * 3); if (op.seal) ctx.drawImage(op.seal.c, cx + cw / 2 + 6, cy0 + slipH - 64 + (64 - z) / 2, z, z); ctx.globalAlpha = 1; }
   ctx.restore();
   sheetBorder();
   // the plate: a horizontal cartouche with which bout, his name, what he is, how he fights
@@ -828,16 +843,37 @@ function drawIntro() {
     ctx.save(); ctx.globalAlpha = pa; ctx.translate(0, 10 * (1 - pa));
     slip(ctx, 30, y0 - 10, W - 60, Math.min(206, H - 52 - y0));
     ctx.restore();
-    txt(['first bout', 'second bout', 'final bout'][G.oi], 52, y0 + 16, 20, { align: 'left', a: pa * .8, mark: true });
+    txt(`bout ${G.run.bout + 1}`, 52, y0 + 16, 20, { align: 'left', a: pa * .8, mark: true });
     const pips = (lab, v, x) => { txt(lab, x, y0 + 16, 22, { font: CAL, italic: false, a: pa * .75 }); for (let i = 0; i < 3; i++) blot(ctx, x + 24 + i * 14, y0 + 17, i < v ? 5 : 3, (i < v ? .85 : .25) * pa, 0, 1, i + v * 3); };
-    pips('力', Math.round((op.weight - 1) / .15) + 1, W - 200); pips('速', G.oi + 1, W - 108);
+    pips('力', clamp(Math.round((op.weight - 1) / .15) + 1, 1, 3), W - 200); pips('速', clamp(Math.round((.8 - op.chart.gap) / .13) + 1, 1, 3), W - 108);
   }
   const na = easeOut((n - 1.0) / .3);
   if (na) txt(op.name, lerp(10, 52, na), y0 + 58, 62, { align: 'left', a: na, italic: false, font: SC, weight: 600 });
   if (pa) { ctx.fillStyle = op.look.mawashi; ctx.globalAlpha = .9 * na; ctx.fillRect(52, y0 + 84, 150 * clamp((n - 1.15) / .25), 5); ctx.globalAlpha = 1; } // his colour, as a printed rule
   const ea = easeOut((n - 1.3) / .3); if (ea) txt(op.line, 52, y0 + 110, 22, { align: 'left', a: ea * .9 });
-  const ta = easeOut((n - 1.7) / .3); if (ta) op.tip.forEach((l, i) => txt(l, 52, y0 + 144 + i * 24, 19, { align: 'left', a: ta * .8, mark: !i }));
-  if (n > 2.2) txt('tap to face him', W / 2, H - 38, 22, { a: (.5 + .3 * Math.sin(G.now * 3)) * Math.min(1, (n - 2.2) * 3) });
+  if (G.gate || n > GATE_T) drawGate(n);
+}
+// the practice tray: his marks, one at a time. New ones are tagged 新 with their name.
+function drawGate(n) {
+  const g = G.gate, op = OPPd(), top = trayTop(), r = easeOut((n - GATE_T + .3) / .35); if (r <= 0) return;
+  const y = lerp(H + 10, top, r);
+  ctx.save(); ctx.fillStyle = 'rgba(60,45,25,.25)'; ctx.fillRect(25, y + 4, W - 50, H - y); ctx.restore();
+  slip(ctx, 22, y, W - 44, H - 22 - y);
+  ctx.fillStyle = op.look.mawashi; ctx.fillRect(28, y + 6, W - 56, 6);
+  txt(op.name, 44, y + 40, 30, { align: 'left', italic: false, font: SC, weight: 600 });
+  if (!g) return;
+  // one pip per mark: filled as you play it
+  for (let i = 0; i < g.list.length; i++) { const x = W - 50 - (g.list.length - 1 - i) * 24; if (i < g.i) blot(ctx, x, y + 40, 8, .9, 0, 1, i + 90); else inkRing(x, y + 40, 7, 2.5, i === g.i ? .8 : .35); }
+  if (!g.on && !g.doneT) return;
+  const m = g.list[Math.min(g.i, g.list.length - 1)], isNew = op.newMechs.includes(m);
+  if (!g.doneT && isNew) { // 新: the new mark's name, stamped
+    ctx.fillStyle = `rgb(${VERMILION.join(',')})`; ctx.fillRect(44, y + 66, 26, 26);
+    ctx.fillStyle = PIG.cream; ctx.font = `20px ${CAL}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('新', 57, y + 80);
+    txt(MECH_NAME[m], 80, y + 79, 24, { align: 'left', weight: 600 });
+  }
+  if (g.miss && G.now - g.miss < .6) txt('again', W - 60, y + 79, 22, { align: 'right', weight: 600, a: 1 - (G.now - g.miss) / .6, color: `rgb(${VERMILION.join(',')})` });
+  ctx.save(); ctx.beginPath(); ctx.rect(22, y + 50, W - 44, H - 72 - y); ctx.clip(); drawNotes(); ctx.restore();
+  if (g.doneT) label('hakkeyoi!', W / 2, (G.gateField.y0 + G.gateField.y1) / 2, 40, { a: clamp((G.now - g.doneT) * 5), weight: 600 });
 }
 // the ink curtain: a ragged-edged wash sweeps across left to right, then pulls away off the right
 function drawWipe() {
@@ -870,7 +906,7 @@ function drawResult() {
     ctx.drawImage(s.c, W / 2 - z / 2, cy - z / 2, z, z);
     txt(RS.win ? 'victory' : 'defeat', W / 2, cy + 110, 34, { weight: 600 });
     txt(`${RS.km[0]} — ${RS.km[1]}`, W / 2, cy + 150, 22, { a: .85, mark: true });
-    if (n > 1.4) txt(RS.win ? (G.oi >= OPPS.length - 1 ? 'tap to unroll the scroll' : 'tap for the next bout') : 'tap to try again', W / 2, cy + 190, 20, { a: .5 + .3 * Math.sin(G.now * 3) });
+    if (n > 1.4) txt(RS.win ? 'tap for the next bout' : 'tap to see your rank', W / 2, cy + 190, 20, { a: .5 + .3 * Math.sin(G.now * 3) });
   }
 }
 function drawTitle() {
@@ -881,22 +917,17 @@ function drawTitle() {
   txt('Sumi Dohyō', 44, y0 + 72, 48, { align: 'left', italic: false, font: SC, weight: 600 });
   ctx.fillStyle = PIG.kaki; ctx.fillRect(44, y0 + 98, 120, 4);
   txt('the ring of ink', 46, y0 + 122, 25, { align: 'left' });
-  txt('three bouts, cut and printed', 46, y0 + 152, 19, { align: 'left', a: .75 });
+  txt('an endless scroll of bouts', 46, y0 + 152, 19, { align: 'left', a: .75 });
   label('tap to begin', W / 2 - 50, LAY.fieldY1 - 90, 24, { a: .65 + .35 * Math.sin(n * 2.5) });
 }
 function drawHowto() {
   ctx.fillStyle = 'rgba(243,237,223,.88)'; ctx.fillRect(0, 0, W, H);
   vtxt('心得', W - 56, 60, 46, .9);
   txt('Play a phrase of marks below; then watch it land above.', 36, 70, 20, { align: 'left', a: .85 });
-  const L = [
-    ['Ring', 'Tap as the closing ring meets the mark.'],
-    ['Brush', 'Swipe the way the brush points, before it fades.'],
-    ['Hold', 'Press as it closes, and hold until the ink is gone.'],
-    ['Stroke', 'Press as it closes, then drag along the stroke.'],
-  ];
   let y = 130;
-  for (const [h, d] of L) { txt(h, 36, y, 25, { align: 'left', italic: false, weight: 600, mark: true }); y += 28; y = wrap(d, 36, y, W - 90, 20) + 34; }
-  y = wrap('A clean phrase drives him a step back across the ring. Miss even one mark and he drives you back hard. Every clash pushes harder than the last. Land enough and the red seal appears: tap it, then tap as the needle crosses the black to throw him.', 36, y + 4, W - 80, 20);
+  y = wrap('Before each bout, play each of his marks once on the practice tray. Get one wrong and it comes back. New marks are stamped 新.', 36, y, W - 80, 20) + 34;
+  y = wrap('A clean phrase drives him a step back across the ring. Miss even one mark and he drives you back hard. Every clash pushes harder than the last. Land enough and the red seal appears: tap it, then tap as the needle crosses the black to throw him.', 36, y, W - 80, 20) + 34;
+  wrap('Every opponent is new. Lose once and the scroll ends: your rank is how many bouts you won.', 36, y, W - 80, 20);
   txt('tap to begin', W / 2, H - 50, 24, { a: .55 + .35 * Math.sin(G.now * 2.5) });
 }
 function wrap(s, x, y, maxW, size) {
@@ -905,15 +936,15 @@ function wrap(s, x, y, maxW, size) {
   if (line) txt(line, x, y, size, { align: 'left', a: .85 }); ctx.restore(); return y;
 }
 function drawFinal() {
-  const n = G.now - G.st, a = Math.min(1, n * 1.5), t = G.total;
+  const n = G.now - G.st, a = Math.min(1, n * 1.5), R = G.run, rk = rankFor(R.wins), best = rankFor(R.best || 0);
   ctx.fillStyle = `rgba(243,237,223,${.9 * a})`; ctx.fillRect(0, 0, W, H);
-  const rank = t.miss <= 4 ? ['Yokozuna', '横綱'] : t.miss <= 12 ? ['Ōzeki', '大関'] : ['Sekiwake', '関脇'];
-  ctx.save(); ctx.globalAlpha = a; vcartouche(ctx, W / 2, H * .08, rank[1], '番付', { w: 112, size: 80, ssize: 26, font: CAL, tab: PIG.kaki }); ctx.restore();
-  txt(rank[0], W / 2, H * .5, 46, { a, italic: false, font: SC, weight: 600 });
-  txt('of the mountain shrine', W / 2, H * .5 + 40, 24, { a });
-  txt(`${t.perfect} perfect strokes · ${t.miss} missed`, W / 2, H * .5 + 90, 21, { a: a * .8, mark: true });
-  if (n > .6) ctx.drawImage(ST.seals['墨'].c, W / 2 - 40, H * .5 + 130, 80, 80);
-  if (n > 1.5) txt('tap to paint it again', W / 2, H - 70, 22, { a: .5 + .3 * Math.sin(G.now * 3) });
+  ctx.save(); ctx.globalAlpha = a; vcartouche(ctx, W / 2, H * .06, rk[2], '番付', { w: 112, size: 72, ssize: 26, font: CAL, tab: PIG.kaki }); ctx.restore();
+  txt(rk[1], W / 2, H * .52, 46, { a, italic: false, font: SC, weight: 600 });
+  txt(`${R.wins} ${R.wins === 1 ? 'bout' : 'bouts'} won · beaten by ${R.beatenBy || 'the ring'}`, W / 2, H * .52 + 42, 22, { a });
+  txt(`${R.perfect} perfect strokes · ${R.miss} missed`, W / 2, H * .52 + 82, 20, { a: a * .8, mark: true });
+  txt(`best scroll: ${R.best || 0} won · ${best[1]}`, W / 2, H * .52 + 114, 19, { a: a * .7 });
+  if (n > .6) ctx.drawImage(ST.seals['墨'].c, W / 2 - 40, H * .52 + 146, 80, 80);
+  if (n > 1.5) txt('tap to begin a new scroll', W / 2, H - 70, 22, { a: .5 + .3 * Math.sin(G.now * 3) });
 }
 function drawTrans() {
   if (!G.trans) return; const p = (G.now - G.trans.t0) / G.trans.dur, a = Math.sin(Math.min(1, p) * Math.PI);
@@ -930,14 +961,14 @@ function rebuild(full) {
   buildStatic();
   if (full || changed) {
     const keep = G.scene; G.scene = 'loading';
-    runQueue([...figTasks('pl'), ...figTasks(G.oi)], () => { G.scene = keep === 'loading' ? 'title' : keep; });
+    runQueue([...figTasks('pl'), ...figTasks('opp')], () => { G.scene = keep === 'loading' ? 'title' : keep; });
   }
 }
 let rz = 0;
 window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => rebuild(false), 250); });
 (async function boot() {
-  K = layout();
+  K = layout(); newRun();
   requestAnimationFrame(frame);
-  try { await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 2500))]); await Promise.race([Promise.all([document.fonts.load(`40px 'Yuji Syuku'`, '墨土俵投勝負岩山黒雲大嵐を磨る心得横綱大関関脇気'), document.fonts.load(`600 50px 'Cormorant SC'`, 'Sumi Dohyō Ōarashi')]), new Promise(r => setTimeout(r, 1500))]); } catch (e) { }
+  try { await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 2500))]); await Promise.race([Promise.all([document.fonts.load(`40px 'Yuji Syuku'`, '墨土俵投勝負を磨る心得番付新第番〇一二三四五六七八九十一気寄崩序ノ口二段目幕下十両前頭小結関脇大関横綱' + NAME_KANJI), document.fonts.load(`600 50px 'Cormorant SC'`, 'Sumi Dohyō Ōarashi')]), new Promise(r => setTimeout(r, 1500))]); } catch (e) { }
   rebuild(true);
 })();

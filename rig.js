@@ -48,6 +48,13 @@ function armRel(mode, s, back) {
 }
 const ARM_BEHIND = { thrust: 1, push: 1, locked: 1 };
 
+// strapping tape round a limb: a cream band across the segment a→b at t, inked at both edges
+function tapeBand(L, a, b, t, r, seed) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l, nx = -uy, ny = ux, h = 13;
+  const c = [a[0] + dx * t, a[1] + dy * t], P = (s, k) => [c[0] + ux * s * h + nx * k * r, c[1] + uy * s * h + ny * k * r];
+  block(L, [P(-1, -1), P(1, -1), P(1, 1), P(-1, 1)], PIG.cream, 1, seed);
+  for (const s of [-1, 1]) st(L, [P(s, -1), P(s, 1)], { w: 2.5, tone: TONE.zhong, dry: .4, prof: 'tip' });
+}
 function rikishi(L, P, K, back) {
   reseed(K.seed * 1000 + (P.id || 1) * 97);
   const cr = P.cr || 0, lean = P.lean || 0, tilt = P.tilt || 0, w = K.w, bw = K.w * K.belly, bt = K.tone;
@@ -94,6 +101,7 @@ function rikishi(L, P, K, back) {
       const a0 = (s > 0 ? -.9 : Math.PI + .9) + s * i * .42;
       st(L, [[h[0] + Math.cos(a0) * hr * .35, h[1] + Math.sin(a0) * hr * .35], [h[0] + Math.cos(a0) * hr * 1.08, h[1] + Math.sin(a0) * hr * 1.08]], { w: 3, tone: TONE.zhong, dry: .3, prof: 'tip' });
     }
+    if (K.tape === s && !back) tapeBand(L, pts[1], pts[2], .55, 30 * sc, 15);
   };
   if (back) for (const a of arms) if (ARM_BEHIND[a.mode]) drawArm(a);
 
@@ -164,9 +172,9 @@ function rikishi(L, P, K, back) {
     for (const s of [-1, 1]) st(L, arcPts(hx + s * hr * 1.0, hy + hr * .1, hr * .14, hr * .24, s > 0 ? -1.4 : Math.PI + 1.4, s > 0 ? 1.4 : Math.PI - 1.4, 6), { w: 4, tone: TONE.zhong, dry: .4, prof: 'tip' });
   }
   // topknot (chonmage)
-  const ty = hy - hr * 1.08;
-  mass(L.wet, ellipsePts(hx, ty, hr * .44, hr * .2, 14), TONE.jiao * .95, 2, 35);
-  st(L, [[hx - hr * .46, ty], [hx, ty - hr * .2], [hx + hr * .46, ty + 2]], { w: 5, tone: TONE.jiao, dry: .3, prof: 'tip' });
+  const kz = back ? 1 : (K.kzot || 1), ty = hy - hr * (1.02 + .06 * kz);
+  mass(L.wet, ellipsePts(hx, ty, hr * .44 * kz, hr * .2 * Math.sqrt(kz), 14), TONE.jiao * .95, 2, 35);
+  st(L, [[hx - hr * .46 * kz, ty], [hx, ty - hr * .2 * Math.sqrt(kz)], [hx + hr * .46 * kz, ty + 2]], { w: 5, tone: TONE.jiao, dry: .3, prof: 'tip' });
   if (back) st(L, [[hx - hr * .12, ty + hr * .2], [hx + hr * .14, ty + hr * .2]], { w: 5, tone: 1, dry: .15, prof: 'even', color: VERMILION }); // the one red accent: your topknot cord
   else st(L, [[hx - hr * .1, ty + hr * .18], [hx + hr * .1, ty + hr * .18]], { w: 3, tone: TONE.jiao, dry: .2, prof: 'even' });
   if (K.scar && !back) st(L, [[hx + hr * .22, hy - hr * .42], [hx + hr * .4, hy - hr * .05], [hx + hr * .58, hy + hr * .3]], { w: 5, tone: TONE.nong, dry: .3, prof: 'tip' });
@@ -203,6 +211,7 @@ function face(L, hx, hy, hr, f, K) {
   else if (f === 'strain') { st(L, [[hx - hr * .32, my], [hx + hr * .32, my]], { w: 4, tone: B, dry: .3, prof: 'lens' }); for (let i = -2; i <= 2; i++) st(L, [[hx + i * hr * .11, my - 5], [hx + i * hr * .11, my + 5]], { w: 2, tone: B, dry: .3, prof: 'even' }); }
   else if (f === 'shout' || f === 'pain') { mass(L.wet, ellipsePts(hx, my + 3, hr * (f === 'shout' ? .26 : .18), hr * (f === 'shout' ? .17 : .2), 12), TONE.jiao, 1.5, 4); }
   else if (f === 'dazed') st(L, arcPts(hx, my, hr * .08, hr * .08, 0, Math.PI * 2, 8), { w: 3, tone: B, dry: .3, prof: 'even' });
+  if (K.stache) for (const s of [-1, 1]) st(L, [[hx + s * hr * .04, hy + hr * .42], [hx + s * hr * .22, hy + hr * .44], [hx + s * hr * .36, hy + hr * .54]], { w: 5, tone: TONE.jiao, dry: .4, prof: 'nail' });
   if (K.beard) for (const s of [-1, 1]) st(L, [[hx + s * hr * .12, hy + hr * .44], [hx + s * hr * .4, hy + hr * .56], [hx + s * hr * .5, hy + hr * .82]], { w: 4, tone: TONE.nong, dry: .5, prof: 'nail' });
 }
 
@@ -278,6 +287,7 @@ function rikishiSide(L, P, K, red) {
     } else st(L, lb.A, { w: 4, tone: TONE.zhong, dry: .55, prof: 'tip' });
     const h = pts[2], hr = 24;
     mass(L.wet, ellipsePts(h[0], h[1], hr, hr * .86, 12), TONE.dan * (near ? 1.05 : .6) * bt, 2, near ? 72 : 73);
+    if (near && K.tape) tapeBand(L, pts[1], pts[2], .55, 28, 74);
     if (near) for (let i = 0; i < 3; i++) { const a = -.5 + i * .45 + lean; st(L, [[h[0] + Math.cos(a) * hr * .3, h[1] + Math.sin(a) * hr * .3], [h[0] + Math.cos(a) * hr * 1.1, h[1] + Math.sin(a) * hr * 1.1]], { w: 3, tone: TONE.zhong, dry: .3, prof: 'tip' }); }
   };
   arm(P.armFar || P.arm || 'grip', false);
@@ -322,12 +332,13 @@ function rikishiSide(L, P, K, red) {
   else st(L, [[hx + hr * .62, hy + hr * .62], [hx + hr * .88, hy + hr * .6]], { w: 4, tone: B, dry: .3, prof: 'lens' });
   st(L, arcPts(hx - hr * .08, hy + hr * .08, hr * .16, hr * .26, -1.3, 1.6, 6), { w: 4, tone: TONE.zhong, dry: .4, prof: 'tip' }); // ear
   if (K.beard) st(L, [[hx + hr * .3, hy + hr * .5], [hx + hr * .5, hy + hr * .85], [hx + hr * .7, hy + hr * .95]], { w: 4, tone: TONE.nong, dry: .5, prof: 'nail' });
+  if (K.stache) st(L, [[hx + hr * .7, hy + hr * .48], [hx + hr * .9, hy + hr * .46], [hx + hr * 1.02, hy + hr * .56]], { w: 5, tone: TONE.jiao, dry: .4, prof: 'nail' });
   if (K.scar) st(L, [[hx + hr * .3, hy - hr * .5], [hx + hr * .5, hy + hr * .1]], { w: 4, tone: TONE.nong, dry: .3, prof: 'tip' });
   if (K.wild) for (let i = 0; i < 5; i++) { const a = Math.PI * (.85 + i * .16), r0 = hr * .98, r1 = hr * (1.45 + (i % 2) * .2); st(L, [[hx + Math.cos(a) * r0, hy + Math.sin(a) * r0], [hx + Math.cos(a + .15) * r1, hy + Math.sin(a + .15) * r1]], { w: 5, tone: TONE.jiao, dry: .55, prof: 'nail' }); }
   // chonmage: a small fan folded forward over the crown
-  const ty = hy - hr * 1.02;
-  mass(L.wet, [[hx - hr * .3, ty + hr * .08], [hx + hr * .5, ty - hr * .12], [hx + hr * .62, ty + hr * .06], [hx - hr * .2, ty + hr * .22]], TONE.jiao * .95, 2, 86);
-  st(L, [[hx - hr * .3, ty + hr * .12], [hx + hr * .2, ty - hr * .06], [hx + hr * .62, ty + hr * .02]], { w: 5, tone: TONE.jiao, dry: .3, prof: 'tip' });
+  const ty = hy - hr * 1.02, kn = red ? 1 : (K.knot || 1), kx = x => hx - hr * .3 + (x + .3) * hr * kn;
+  mass(L.wet, [[kx(-.3), ty + hr * .08], [kx(.5), ty - hr * .12 * kn], [kx(.62), ty + hr * .06], [kx(-.2), ty + hr * .22]], TONE.jiao * .95, 2, 86);
+  st(L, [[kx(-.3), ty + hr * .12], [kx(.2), ty - hr * .06 * kn], [kx(.62), ty + hr * .02]], { w: 5, tone: TONE.jiao, dry: .3, prof: 'tip' });
   if (red) st(L, [[hx - hr * .3, ty + hr * .02], [hx - hr * .3, ty + hr * .26]], { w: 5, tone: 1, dry: .15, prof: 'even', color: VERMILION }); // your topknot cord
 }
 const SIDE_POSES = {
