@@ -98,18 +98,23 @@ function rikishi(L, P, K, back) {
   if (back) for (const a of arms) if (ARM_BEHIND[a.mode]) drawArm(a);
 
   // ── mawashi
-  const band = [U(-152 * bw, -20), U(152 * bw, -20), U(144 * bw, 26), U(-144 * bw, 26)];
-  mass(L.wet, band, TONE.zhong * 1.1, 3, 11);
+  const band = [U(-152 * bw, -20), U(152 * bw, -20), U(144 * bw, 26), U(-144 * bw, 26)], mc = K.mawashi;
+  mass(L.wet, band, mc ? TONE.qing * .9 : TONE.zhong * 1.1, 3, 11); // a coloured mawashi keeps only a light wash under its block
+  if (mc) block(L, band, mc, 2, 11);
   st(L, [U(-150 * bw, -16), U(0, back ? -12 : -6), U(150 * bw, -16)], { w: 8, tone: TONE.nong, dry: .5, prof: 'even' });
   st(L, [U(-142 * bw, 24), U(0, 31), U(142 * bw, 24)], { w: 7, tone: TONE.nong, dry: .55, prof: 'even' });
   if (!back) {
-    mass(L.wet, [U(-34, 22), U(34, 22), U(27, 98), U(-27, 98)], TONE.zhong, 2, 12);
+    const apron = [U(-34, 22), U(34, 22), U(27, 98), U(-27, 98)];
+    mass(L.wet, apron, mc ? TONE.qing : TONE.zhong, 2, 12);
+    if (mc) block(L, apron, mc, 1.5, 12);
     for (let i = 0; i < 9; i++) { const x = -34 + i * 8.5; st(L, [U(x, 26), U(x * 1.12 + (i % 2 ? 2 : -2), 90 + (i % 3) * 6)], { w: 2.6, tone: TONE.jiao, dry: .2, prof: 'tip' }); }
   } else {
     // buttocks below the band, the knot and the strap between them
     for (const s of [-1, 1]) st(L, [U(s * 8, 30), U(s * 70, 70), U(s * 132 * bw, 40)], { w: 6, tone: TONE.zhong, dry: .45, prof: 'tip' });
-    mass(L.wet, [U(-18, 22), U(18, 22), U(7, 112), U(-7, 112)], TONE.nong, 2, 13);
-    mass(L.wet, [U(-30, -30), U(30, -30), U(26, 26), U(-26, 26)], TONE.nong * 1.05, 2, 14);
+    const strap = [U(-18, 22), U(18, 22), U(7, 112), U(-7, 112)], knot = [U(-30, -30), U(30, -30), U(26, 26), U(-26, 26)];
+    mass(L.wet, strap, mc ? TONE.dan : TONE.nong, 2, 13);
+    mass(L.wet, knot, mc ? TONE.dan * 1.1 : TONE.nong * 1.05, 2, 14);
+    if (mc) { block(L, strap, mc, 1.5, 13); block(L, knot, mc, 1.5, 14); }
     st(L, [U(-26, -28), U(-24, 24)], { w: 6, tone: TONE.jiao, dry: .4, prof: 'even' });
     st(L, [U(26, -28), U(24, 24)], { w: 6, tone: TONE.jiao, dry: .4, prof: 'even' });
   }
@@ -287,10 +292,14 @@ function rikishiSide(L, P, K, red) {
   st(L, [U(120 * bw, -40), U(150 * bw, -60)], { w: 4, tone: TONE.zhong, dry: .5, prof: 'tip' }); // belly fold
 
   // ── mawashi: band round the hips, the knot standing out at the back
-  mass(L.wet, [U(-110, -22), U(150 * bw, -26), U(140 * bw, 18), U(-104, 22)], TONE.zhong * .85, 3, 81);
+  const sband = [U(-110, -22), U(150 * bw, -26), U(140 * bw, 18), U(-104, 22)], mc = K.mawashi;
+  mass(L.wet, sband, mc ? TONE.qing * .9 : TONE.zhong * .85, 3, 81);
+  if (mc) block(L, sband, mc, 2, 81);
   st(L, [U(-110, -24), U(20, -30), U(150 * bw, -28)], { w: 8, tone: TONE.nong, dry: .5, prof: 'even' });
   st(L, [U(-104, 24), U(20, 28), U(140 * bw, 20)], { w: 7, tone: TONE.nong, dry: .55, prof: 'even' });
-  mass(L.wet, [U(-104, -20), U(-130, -16), U(-132, 14), U(-104, 18)], TONE.nong * .9, 2, 82);
+  const sknot = [U(-104, -20), U(-130, -16), U(-132, 14), U(-104, 18)];
+  mass(L.wet, sknot, mc ? TONE.dan : TONE.nong * .9, 2, 82);
+  if (mc) block(L, sknot, mc, 1.5, 82);
   st(L, [U(-130, -16), U(-131, 14)], { w: 4, tone: TONE.jiao, dry: .45, prof: 'even' });
   st(L, [U(130 * bw, 22), U(122 * bw, 70), U(110 * bw, 96)], { w: 5, tone: TONE.nong, dry: .4, prof: 'tip' }); // sagari
 

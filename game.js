@@ -11,14 +11,14 @@ let BG = null, SPR = { opp: null, pl: null }, ST = {};
 // chart: how his marks come — phrase length, spacing, how long each lives, the mix of kinds,
 // how hard he leans on you every second, and what a miss costs you
 const OPPS = [
-  { name: 'Iwayama', kanji: '岩山', line: 'the rock that does not move', look: { seed: 3, w: 1.05, belly: 1.1, head: 1, tone: 1, brow: 1 }, weight: 1,
+  { name: 'Iwayama', kanji: '岩山', line: 'the rock that does not move', look: { mawashi: PIG.moss, seed: 3, w: 1.05, belly: 1.1, head: 1, tone: 1, brow: 1 }, weight: 1,
     chart: { n: [3, 4], gap: .78, rest: 1.25, life: 1.5, swingSpd: 1, pushRate: .012, dmg: .05, mix: { ring: 5, swipe: 3, swing: 1 } }, tip: ['Tap as the ring closes.', 'Swipe where the brush points.'] },
-  { name: 'Kurokumo', kanji: '黒雲', line: 'a black cloud that swallows the sun', look: { seed: 7, w: .98, belly: 1, head: .95, tone: 1.35, brow: 1.35, beard: true }, weight: 1.15,
+  { name: 'Kurokumo', kanji: '黒雲', line: 'a black cloud that swallows the sun', look: { mawashi: PIG.murasaki, seed: 7, w: .98, belly: 1, head: .95, tone: 1.35, brow: 1.35, beard: true }, weight: 1.15,
     chart: { n: [3, 5], gap: .62, rest: 1.05, life: 1.32, swingSpd: 1.3, pushRate: .02, dmg: .065, mix: { ring: 4, swipe: 3, swing: 2, hold: 2, drag: 2 } }, tip: ['Hold until the ink is gone.', 'Follow his stroke.'] },
-  { name: 'Ōarashi', kanji: '大嵐', line: 'the great storm off the northern sea', look: { seed: 11, w: 1.12, belly: 1.15, head: 1.08, tone: 1.15, brow: 1.6, scar: true, wild: true, beard: true }, weight: 1.3,
+  { name: 'Ōarashi', kanji: '大嵐', line: 'the great storm off the northern sea', look: { mawashi: PIG.prussian, seed: 11, w: 1.12, belly: 1.15, head: 1.08, tone: 1.15, brow: 1.6, scar: true, wild: true, beard: true }, weight: 1.3,
     chart: { n: [4, 6], gap: .5, rest: .85, life: 1.15, swingSpd: 1.6, pushRate: .028, dmg: .08, mix: { ring: 4, swipe: 3, swing: 2, hold: 2, drag: 3 } }, tip: ['A storm of marks.', 'Keep your count.'] },
 ];
-const PLAYER_LOOK = { seed: 21, w: .92, belly: .95, head: .95, tone: .85, brow: 1 };
+const PLAYER_LOOK = { mawashi: PIG.kaki, seed: 21, w: .92, belly: .95, head: .95, tone: .85, brow: 1 };
 
 const G = { scene: 'loading', now: 0, oi: 0, pos: 0, posE: 0, spirit: 0, combo: 0, shake: 0, fx: [], pops: [], notes: [], hint: null, seen: new Set(), trans: null, total: { perfect: 0, miss: 0, wins: 0 }, loadDone: 0, loadTotal: 1, lastHitT: -9, lastMissT: -9 };
 let TH = {}, RS = {};
@@ -103,7 +103,6 @@ function buildStatic() {
   ST.shadow = bake(320, 60, K, L => mass(L.wet, ellipsePts(160, 30, 140, 16, 20), TONE.qing * 1.3, 4, 2));
   ST.bar = bake(W, 80, K, L => throwBar(L));
   ST.tbar = bake(W, 80, K, L => thrustBar(L));
-  ST.enso = bake(460, 460, K, L => { reseed(33); st(L, arcPts(230, 230, 190, 184, -Math.PI * .42, Math.PI * 1.45, 40, 1.15, .4), { w: 40, tone: TONE.jiao, dry: .55, prof: 'brush' }); });
   ST.oseal = OPPS.map(o => sealSprite(o.kanji[0], 120));
   ST.seals = { 投: sealSprite('投', 88), 勝: sealSprite('勝', 150), 負: sealSprite('負', 150), 墨: sealSprite('墨', 70) };
 }
@@ -201,6 +200,7 @@ function figTasks(which) {
   else {
     SPR.opp = {}; const look = OPPS[which].look;
     out.push(() => SPR.opp.front = bakeFig(OPP_POSES.idle, look, false)); // his portrait for the intro card
+    out.push(() => G.introPrint = bakeIntroPrint(which)); // his print's colour blocks
     for (const [n, p] of Object.entries(SIDE_POSES)) out.push(() => SPR.opp[n] = bakeSide(p, look, false));
   }
   return out;
@@ -516,59 +516,115 @@ function drawLoading() {
 const easeOut = t => 1 - Math.pow(1 - clamp(t), 3);
 const backOut = t => { t = clamp(t); return 1 + 2.7 * Math.pow(t - 1, 3) + 1.7 * Math.pow(t - 1, 2); };
 function reveal(s, x, y, w, h, r) { r = clamp(r); if (r > 0) ctx.drawImage(s.c, 0, 0, s.c.width * r, s.c.height, x, y, w * r, h); }
-// the full-screen card: a slash of ink, the ensō, he lands in it, his name is brushed down the side and sealed
+// ── the intro is a woodblock print: key block (border) first, then each colour block lands, then he does
+// one impression per opponent: what the sky is doing behind him
+const PRINTS = [
+  { sky: PIG.beniL, sky2: PIG.peach, a: [.9, 0], to: .42, sun: PIG.beni, mist: [[.3, .3, .5, 18]], series: '初戦' },
+  { sky: PIG.storm, sky2: PIG.stormL, a: [.97, .05], to: .52, mist: [[.22, .17, .62, 22], [.7, .3, .55, 18], [.4, .43, .7, 16]], series: '二番' },
+  { sky: PIG.prussian, sky2: PIG.prussianL, a: [.97, .1], to: .5, rain: true, mist: [[.62, .4, .6, 18]], series: '結び' },
+];
+const SHEET = () => ({ x0: 10, y0: 10, x1: W - 10, y1: H - 10 });
+function bakeIntroPrint(oi) {
+  const P = PRINTS[oi], k = S * DPR, cw = cv.width, ch = cv.height, sh = SHEET(), fy = Math.round(H * .69);
+  const out = {}, mk2 = () => { const c = mkCanvas(cw, ch); return [c, c.getContext('2d')]; };
+  { // sky: a bokashi wiped down from the top, mist bands left as paper
+    const [c, x] = mk2();
+    bokashi(x, sh.x0 * k, sh.y0 * k, sh.x1 * k, H * P.to * k, P.sky, P.a[0], P.a[1], { rough: 26 * k, seed: oi * 7 + 3, col2: P.sky2 });
+    for (const [u, v, w, h] of P.mist) kasumiCut(x, W * u * k, H * v * k, W * w * k, h * k * 2);
+    out.sky = inkify(c, { grain: .14, baren: .55, speck: .28, s: k * .8, seed: oi + 1 });
+  }
+  if (P.sun) { // one red: the sun rising behind his head
+    const [c, x] = mk2(), R = 92 * k, cx = W * .6 * k, cy = H * .25 * k;
+    x.fillStyle = P.sun; x.beginPath();
+    for (let i = 0; i <= 40; i++) { const a = i / 40 * Math.PI * 2, r = R * (1 + (vnoise(i * .7 + oi) - .5) * .02); i ? x.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r) : x.moveTo(cx + r, cy); }
+    x.fill(); kasumiCut(x, W * .3 * k, H * .3 * k, W * .5 * k, 36 * k);
+    out.sun = inkify(c, { grain: .1, baren: .4, speck: .25, s: k * .8, seed: oi + 9 });
+  }
+  { // ground: the clay of the dohyō, its top edge wiped
+    const [c, x] = mk2();
+    bokashi(x, sh.x0 * k, (fy - 40) * k, sh.x1 * k, (fy - 8) * k, PIG.clay, 0, .95, { rough: 6 * k, seed: oi + 11 });
+    x.fillStyle = PIG.clay; x.globalAlpha = .95; x.fillRect(sh.x0 * k, (fy - 8) * k, (sh.x1 - sh.x0) * k, (sh.y1 - fy + 8) * k);
+    out.ground = inkify(c, { grain: .2, baren: .5, speck: .3, s: k * .8, seed: oi + 17 });
+  }
+  return out;
+}
+function sheetBorder() { // the key block: thick + thin ink rule
+  const s = SHEET();
+  ctx.strokeStyle = PIG.sumi; ctx.lineWidth = 3.4; ctx.strokeRect(s.x0 + 12, s.y0 + 12, s.x1 - s.x0 - 24, s.y1 - s.y0 - 24);
+  ctx.lineWidth = 1.2; ctx.strokeRect(s.x0 + 6, s.y0 + 6, s.x1 - s.x0 - 12, s.y1 - s.y0 - 12);
+}
 function drawIntro() {
-  const n = G.now - G.st, op = OPPd(), I = G.intro, tq = q12(G.now);
-  ctx.fillStyle = 'rgba(242,236,222,.94)'; ctx.fillRect(0, 0, W, H);
-  ctx.save();
-  const sh = n > .45 ? 16 * Math.max(0, 1 - (n - .45) / .45) : 0;
+  const n = G.now - G.st, op = OPPd(), I = G.intro, tq = q12(G.now), P = PRINTS[G.oi], B = G.introPrint, k = S * DPR, s = SHEET();
+  // the mount behind the sheet, then the sheet itself
+  ctx.fillStyle = PIG.mount; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(60,45,25,.25)'; ctx.fillRect(s.x0 + 3, s.y0 + 4, s.x1 - s.x0, s.y1 - s.y0);
+  ctx.save(); ctx.beginPath(); ctx.rect(s.x0, s.y0, s.x1 - s.x0, s.y1 - s.y0); ctx.clip();
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(BG, 0, 0); ctx.setTransform(k, 0, 0, k, 0, 0);
+  const sh = n > .45 ? 12 * Math.max(0, 1 - (n - .45) / .45) : 0;
   if (sh) ctx.translate(Math.sin(tq * 91) * sh, Math.cos(tq * 77) * sh * .6);
+  // colour blocks, one after another, each a little out of register
+  if (B) {
+    stampBlock(ctx, B.sky, n / .4, [1.5 * k, -1 * k]);
+    if (B.sun) stampBlock(ctx, B.sun, (n - .18) / .3, [-1.2 * k, 1.3 * k], [-6, 5]);
+    stampBlock(ctx, B.ground, (n - .3) / .3, [1 * k, 1.4 * k]);
+  }
+  ctx.setTransform(k, 0, 0, k, 0, 0); if (sh) ctx.translate(Math.sin(tq * 91) * sh, Math.cos(tq * 77) * sh * .6);
   const fx = W * .6, fy = Math.round(H * .69), cy = fy - 270;
-  // the ensō drawn round behind him
-  const er = clamp((n - .12) / .6);
-  if (er > 0) {
-    const a0 = -Math.PI * .42, R = 290 + 20 * Math.min(1, n / 6);
-    ctx.save(); ctx.beginPath(); ctx.moveTo(fx, cy); ctx.arc(fx, cy, R * 1.2, a0 - .05, a0 + Math.PI * 1.9 * easeOut(er)); ctx.closePath(); ctx.clip();
-    ctx.globalAlpha = .72; ctx.drawImage(ST.enso.c, fx - R, cy - R, R * 2, R * 2); ctx.restore();
+  if (P.rain) { // two sets of fine lines at slightly different angles, stepping at 12 fps
+    const ra = clamp((n - .3) / .4); ctx.strokeStyle = PIG.sumi; ctx.lineCap = 'butt';
+    for (let set = 0; set < 2; set++) {
+      const ang = set ? 1.36 : 1.44, dx = Math.cos(ang), dy = Math.sin(ang), R = mulberry(71 + set + Math.floor(tq * 12) * 2);
+      ctx.globalAlpha = ra * (set ? .22 : .32); ctx.lineWidth = set ? .9 : 1.2; ctx.beginPath();
+      for (let i = 0; i < 70; i++) { const x = R() * (W + 200) - 100, y = R() * (fy - 40), l = 40 + R() * 70; ctx.moveTo(x, y); ctx.lineTo(x + dx * l, y + dy * l); }
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
   }
-  // the slash
-  ctx.save(); ctx.translate(W / 2 + 20, cy - 40); ctx.rotate(-.2); const ss = 2.5 + .04 * n; ctx.scale(ss, ss); ctx.globalAlpha = .82;
-  reveal(ST.slash, -ST.slash.w / 2, -ST.slash.h / 2, ST.slash.w, ST.slash.h, n / .22); ctx.restore();
-  // he lands
-  const k = easeOut((n - .25) / .2);
-  if (k > 0) {
-    ctx.globalAlpha = .7 * k; ctx.drawImage(ST.shadow.c, fx - 190, fy - 26, 380, 54); ctx.globalAlpha = 1;
+  // he lands, flinging ink (the brush stays the action)
+  const kk = easeOut((n - .25) / .2);
+  if (kk > 0) {
+    ctx.globalAlpha = .7 * kk; ctx.drawImage(ST.shadow.c, fx - 190, fy - 26, 380, 54); ctx.globalAlpha = 1;
     for (const [ang, d, r, dl] of I.b) { const g = easeOut((n - .45 - dl) / .12); if (g > 0) blot(ctx, fx + Math.cos(ang) * d * (.6 + .4 * g), cy + 60 + Math.sin(ang) * d * .8 * (.6 + .4 * g), r * g, .85, 0, 1, ang * 10); }
-    fig(SPR.opp.front, fx, fy, lerp(1.4, .94, k) + .006 * n, 0, false, k, 1 + .01 * Math.sin(tq * 2.4));
+    fig(SPR.opp.front, fx, fy, lerp(1.4, .94, kk) + .006 * n, 0, false, kk, 1 + .01 * Math.sin(tq * 2.4));
   }
-  // his name, brushed down the left edge, character by character, then sealed
-  const ky = Math.round(H * .07) + 52, ks = 100;
-  [...op.kanji].forEach((c, i) => {
-    const t = clamp((n - .6 - i * .2) / .16); if (!t) return;
-    const z = lerp(1.9, 1, easeOut(t));
-    ctx.save(); ctx.translate(74, ky + i * ks * 1.04); ctx.scale(z, z); ctx.globalAlpha = t;
-    ctx.font = `${ks}px ${CAL}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = `rgb(${INK})`; ctx.fillText(c, 0, 0); ctx.restore();
-  });
-  const st1 = clamp((n - 1.05) / .18);
-  if (st1) { const z = 82 * lerp(2.2, 1, backOut(st1)), sy = ky + ks * 1.04 * op.kanji.length + 8; ctx.globalAlpha = Math.min(1, st1 * 2); ctx.drawImage(ST.oseal[G.oi].c, 74 - z / 2, sy - z / 2 + 30, z, z); ctx.globalAlpha = 1; }
+  // the title cartouche: a cream slip drops in, his name is brushed into it, then the seal stamps beside it
+  const cx = 70, cy0 = 34, cw = 92, ssz = 26, ksz = 62, tabH = [...P.series].length * ssz * 1.06 + 22, slipH = tabH + op.kanji.length * ksz * 1.04 + 28;
+  const ca = easeOut((n - .5) / .2);
+  if (ca) {
+    ctx.save(); ctx.globalAlpha = ca; ctx.translate(0, -14 * (1 - ca));
+    slip(ctx, cx - cw / 2, cy0, cw, slipH);
+    ctx.fillStyle = PIG.beniL; ctx.fillRect(cx - cw / 2 + 6, cy0 + 6, cw - 12, tabH - 6);
+    ctx.strokeStyle = PIG.sumi; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(cx - cw / 2 + 5, cy0 + tabH); ctx.lineTo(cx + cw / 2 - 5, cy0 + tabH); ctx.stroke();
+    ctx.fillStyle = PIG.sumi; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `${ssz}px ${CAL}`; [...P.series].forEach((c, i) => ctx.fillText(c, cx, cy0 + 12 + ssz * .55 + i * ssz * 1.06));
+    [...op.kanji].forEach((c, i) => {
+      const t = clamp((n - .6 - i * .2) / .16); if (!t) return;
+      const z = lerp(1.7, 1, easeOut(t));
+      ctx.save(); ctx.translate(cx, cy0 + tabH + 14 + ksz * .55 + i * ksz * 1.04); ctx.scale(z, z); ctx.globalAlpha = t * ca;
+      ctx.font = `${ksz}px ${CAL}`; ctx.fillText(c, 0, 0); ctx.restore();
+    });
+    ctx.restore();
+  }
+  const st1 = clamp((n - 1.05) / .2);
+  if (st1) { const z = 64 * lerp(1.35, 1, easeOut(st1)); ctx.globalAlpha = Math.min(1, st1 * 3); ctx.drawImage(ST.oseal[G.oi].c, cx + cw / 2 + 6, cy0 + slipH - 64 + (64 - z) / 2, z, z); ctx.globalAlpha = 1; }
   ctx.restore();
-  // the plate: which bout, his name, what he is, how he fights
-  const y0 = Math.round(H * .71);
-  const pa = easeOut((n - .9) / .3);
-  paperWash(W * .42, y0 + 92, W * .62, 150, .9 * pa);
-  if (pa) txt(['first bout', 'second bout', 'final bout'][G.oi], 36, y0 + 16, 20, { align: 'left', a: pa * .8, mark: true });
-  const na = easeOut((n - 1.0) / .3);
-  if (na) {
-    txt(op.name, lerp(-20, 36, na), y0 + 60, 66, { align: 'left', a: na, italic: false, font: SC, weight: 600 });
-  }
-  if (pa) { // strength and pace, as ink pips
+  sheetBorder();
+  // the plate: a horizontal cartouche with which bout, his name, what he is, how he fights
+  const y0 = Math.round(H * .71), pa = easeOut((n - .9) / .3);
+  if (pa) {
+    ctx.save(); ctx.globalAlpha = pa; ctx.translate(0, 10 * (1 - pa));
+    slip(ctx, 30, y0 - 10, W - 60, Math.min(206, H - 52 - y0));
+    ctx.restore();
+    txt(['first bout', 'second bout', 'final bout'][G.oi], 52, y0 + 16, 20, { align: 'left', a: pa * .8, mark: true });
     const pips = (lab, v, x) => { txt(lab, x, y0 + 16, 22, { font: CAL, italic: false, a: pa * .75 }); for (let i = 0; i < 3; i++) blot(ctx, x + 24 + i * 14, y0 + 17, i < v ? 5 : 3, (i < v ? .85 : .25) * pa, 0, 1, i + v * 3); };
-    pips('力', Math.round((op.weight - 1) / .15) + 1, W - 200); pips('速', G.oi + 1, W - 96);
+    pips('力', Math.round((op.weight - 1) / .15) + 1, W - 200); pips('速', G.oi + 1, W - 108);
   }
-  reveal(ST.div, 30, y0 + 78, 320, 30, (n - 1.15) / .25);
-  const ea = easeOut((n - 1.3) / .3); if (ea) txt(op.line, 36, y0 + 112, 22, { align: 'left', a: ea * .9 });
-  const ta = easeOut((n - 1.7) / .3); if (ta) op.tip.forEach((l, i) => txt(l, 36, y0 + 150 + i * 25, 19, { align: 'left', a: ta * .8, mark: !i }));
-  if (n > 2.2) txt('tap to face him', W / 2, H - 30, 22, { a: (.5 + .3 * Math.sin(G.now * 3)) * Math.min(1, (n - 2.2) * 3) });
+  const na = easeOut((n - 1.0) / .3);
+  if (na) txt(op.name, lerp(10, 52, na), y0 + 58, 62, { align: 'left', a: na, italic: false, font: SC, weight: 600 });
+  if (pa) { ctx.fillStyle = op.look.mawashi; ctx.globalAlpha = .9 * na; ctx.fillRect(52, y0 + 84, 150 * clamp((n - 1.15) / .25), 5); ctx.globalAlpha = 1; } // his colour, as a printed rule
+  const ea = easeOut((n - 1.3) / .3); if (ea) txt(op.line, 52, y0 + 110, 22, { align: 'left', a: ea * .9 });
+  const ta = easeOut((n - 1.7) / .3); if (ta) op.tip.forEach((l, i) => txt(l, 52, y0 + 144 + i * 24, 19, { align: 'left', a: ta * .8, mark: !i }));
+  if (n > 2.2) txt('tap to face him', W / 2, H - 38, 22, { a: (.5 + .3 * Math.sin(G.now * 3)) * Math.min(1, (n - 2.2) * 3) });
 }
 // the ink curtain: a ragged-edged wash sweeps across left to right, then pulls away off the right
 function drawWipe() {
@@ -656,6 +712,7 @@ let last = performance.now();
 function frame(t) { const dt = Math.min(.05, (t - last) / 1000); last = t; if (!window.PAUSE) { update(dt); render(); } requestAnimationFrame(frame); }
 function rebuild(full) {
   const nk = layout();
+  buildPrintTex();
   const changed = Math.abs(nk - K) / K > .2; K = nk;
   buildStatic();
   if (full || changed) {

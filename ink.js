@@ -187,6 +187,7 @@ function bake(w, h, k, fn, us = 1, opaque = false) {
   const wet = mkCanvas(W, H), dry = mkCanvas(W, H), col = mkCanvas(W, H);
   const L = { wet: wet.getContext('2d'), dry: dry.getContext('2d'), col: col.getContext('2d') };
   for (const c of Object.values(L)) c.setTransform(k * us, 0, 0, k * us, 0, 0);
+  L.blk = {}; L.size = [W, H]; // colour blocks (print.js), printed over the key block
   fn(L);
   const out = mkCanvas(W, H), oc = out.getContext('2d');
   // wet bleed: soft halo + pigment pooled at the edge (small blur − large blur) + paper granulation
@@ -206,6 +207,7 @@ function bake(w, h, k, fn, us = 1, opaque = false) {
   oc.putImageData(A, 0, 0);
   oc.drawImage(dry, 0, 0);
   oc.drawImage(col, 0, 0);
+  if (typeof printBlocks === 'function') printBlocks(oc, L, k);
   return { c: out, w, h, k };
 }
 
