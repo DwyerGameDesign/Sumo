@@ -8,7 +8,8 @@
 // so the next mark never needs you before the last one has let you go.
 'use strict';
 
-const NQ = { ring: [.07, .15], press: [.1, .22] }; // perfect / good windows, seconds either side
+const NQ0 = { ring: [.07, .15], press: [.1, .22] }; // perfect / good windows, seconds either side
+const NQ = { ring: NQ0.ring.slice(), press: NQ0.press.slice() }; // this bout's, widened by the run (startIntro)
 const NOTE_R = 46, DOT_R = 13;
 const N = { queue: [], id: 0, own: {}, last: null, demo: false };
 const LONG = { hold: 1, drag: 1, chain: 1, grip: 1, tsuppari: 1, charge: 1 };
@@ -34,7 +35,7 @@ function makeMark(type, d, life) {
   if (type === 'swipe') { n.lead = .45; n.tail = .35 + .3 * life; n.busy = .15; }
   if (type === 'chain') { n.lead = .5; n.tail = .45 + .4 * life; }
   if (type === 'grip') { n.lead = .5; n.tail = .5 + .3 * life; n.dir = Math.random() < .5 ? 1 : -1; n.busy = .75; }
-  if (type === 'tsuppari') { n.count = Math.round(rnd(4, 6 - d)); n.lead = .5; n.tail = n.count * .2 + .55; n.busy = n.count * .16 + .1; }
+  if (type === 'tsuppari') { n.count = Math.max(2, Math.round(rnd(4, 6 - d)) - (G.run ? G.run.mods.palms : 0)); n.lead = .5; n.tail = n.count * .2 + .55; n.busy = n.count * .16 + .1; }
   if (type === 'salt') { n.fly = lerp(1.5, 1.1, d); n.lead = n.fly / 2; n.tail = n.fly / 2; n.busy = .15; }
   if (type === 'feint') { n.tail = .05; }
   return n;
@@ -171,6 +172,10 @@ function notesUpdate(dt) {
 
 function judge(n, q) {
   if (n.state === 'done') return;
+  if (q === 'miss' && !N.demo && G.run) { // forgiveness: cold read pardons a tapped feint; the white belt, the bout's first miss
+    if (n.type === 'feint' && G.run.mods.coldRead && n.tapped) { q = 'good'; pop('read it', 'pl'); }
+    else if (G.bout && G.bout.forgive > 0) { G.bout.forgive--; q = 'good'; pop('forgiven', 'pl'); }
+  }
   n.state = 'done'; n.q = q; n.tEnd = G.now; n.held = false;
   if (n.type === 'salt') { const [x, y] = saltPos(n); n.x = x; n.y = y; }
   if (n.type === 'chain') { n.x2 = n.dots[n.dots.length - 1][0]; n.y2 = n.dots[n.dots.length - 1][1]; }
@@ -192,7 +197,7 @@ function notesDown(p, id) {
   if (!n) { N.own[id] = { free: true, px: p.x, py: p.y, trail: [[p.x, p.y]], cross: new Set() }; return; } // a free stroke: it can still cut the salt
   const now = G.now;
   if (n.type === 'seal') { startThrow(); return; }
-  if (n.type === 'feint') { judge(n, 'miss'); return; }
+  if (n.type === 'feint') { n.tapped = true; judge(n, 'miss'); return; }
   if (n.type === 'ring') { const d = Math.abs(now - n.tHit); judge(n, d < NQ.ring[0] ? 'perfect' : d < NQ.ring[1] ? 'good' : 'miss'); return; }
   if (n.type === 'tsuppari') { tsuppariTap(n); return; }
   if (n.type === 'swipe') { n.held = true; n.px = p.x; n.py = p.y; N.own[id] = n; return; }
