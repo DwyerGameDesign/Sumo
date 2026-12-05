@@ -86,7 +86,7 @@ function layout() {
   const ringY = Math.round(H * .37);
   Object.assign(LAY, { ringY, ringL: 22, ringR: W - 22, divY: ringY + 100, fieldY0: ringY + 100, fieldY1: H - 14, hintY: ringY + 128 });
   LAY.gap = 228 * SIDE_S; LAY.travel = W / 2 - LAY.ringL - LAY.gap - 120 * SIDE_S;
-  LAY.seal = { x: W - 76, y: H - 88, r: 46 };
+  LAY.seal = { x: W / 2, y: Math.round((LAY.fieldY0 + 56 + LAY.fieldY1 - 28) / 2), r: 52 }; // the throw's seal: dead centre of the field
   LAY.barY = Math.round((LAY.fieldY0 + LAY.fieldY1) / 2) - 40;
   LAY.expand = Math.round(H * .24); LAY.tallyY = ringY + 76;
   return Math.min(1.6, S * DPR);

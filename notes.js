@@ -1,6 +1,6 @@
 // notes.js — the input field: a stream of brush prompts in the lower half of the scroll.
 // Each mark you land drives him back across the ring above; each one you miss gives ground.
-// Types: ring (tap as it closes) · swipe (the way the brush points) · hold (press as it closes, keep pressing)
+// Types: ring (tap as it closes) · swipe (stroke through it the way the brush points) · hold (press and keep pressing till it's gone)
 //        drag (press, then follow the stroke) · tsuppari (tap it N times) · chain (one stroke through the dots)
 //        feint (leave it alone) · grip (trace once round it) · salt (cut the flung bundle) · charge (press, release as the rings meet)
 //        seal (the throw).
@@ -9,7 +9,7 @@
 'use strict';
 
 const NQ = { ring: [.07, .15], press: [.1, .22] }; // perfect / good windows, seconds either side
-const NOTE_R = 40, DOT_R = 11;
+const NOTE_R = 46, DOT_R = 13;
 const N = { queue: [], id: 0, own: {}, last: null, demo: false };
 const LONG = { hold: 1, drag: 1, chain: 1, grip: 1, tsuppari: 1, charge: 1 };
 
@@ -28,7 +28,7 @@ function segDist(px, py, ax, ay, bx, by) { const dx = bx - ax, dy = by - ay, l2 
 //    busy: how long your finger is tied up from its moment on.
 function makeMark(type, d, life) {
   const n = { type, lead: life, tail: NQ.ring[1], busy: 0 };
-  if (type === 'hold') { n.dur = rnd(.55, .85) * (1 - .3 * d); n.tail = NQ.press[1]; n.busy = n.dur + .05; }
+  if (type === 'hold') { n.dur = rnd(.55, .85) * (1 - .3 * d); n.tail = n.dur + .9; n.busy = n.dur + .05; n.hp = 0; }
   if (type === 'drag') { n.tail = NQ.press[1]; }
   if (type === 'charge') { n.chargeT = rnd(.55, .8) * (1 - .2 * d); n.tail = NQ.press[1]; n.busy = n.chargeT + .15; }
   if (type === 'swipe') { n.lead = .45; n.tail = .35 + .3 * life; n.busy = .15; }
@@ -84,9 +84,9 @@ function placeMark(n, others) {
     x = clamp(x, F.x0, F.x1); y = clamp(y, F.y0, F.y1);
     if (!shapeAt(n, x, y, F)) continue;
     const pts = markPts(n);
-    if (!N.demo && pts.some(p => Math.hypot(p[0] - LAY.seal.x, p[1] - LAY.seal.y) < 130)) continue;
+    if (!N.demo && G.spirit >= 60 && pts.some(p => Math.hypot(p[0] - LAY.seal.x, p[1] - LAY.seal.y) < LAY.seal.r + NOTE_R + 30)) continue;
     const t0 = n.tHit - n.lead, t1 = n.tHit + n.tail + n.busy;
-    const clash = others.some(o => o.tHit - o.lead < t1 + .25 && o.tHit + o.tail + o.busy > t0 - .25 && markPts(o).some(p => pts.some(q => Math.hypot(p[0] - q[0], p[1] - q[1]) < 112)));
+    const clash = others.some(o => o.tHit - o.lead < t1 + .25 && o.tHit + o.tail + o.busy > t0 - .25 && markPts(o).some(p => pts.some(q => Math.hypot(p[0] - q[0], p[1] - q[1]) < 128)));
     if (!clash) return true;
   }
   // crowded: drop the spacing rule but keep it on the paper
@@ -153,7 +153,7 @@ function notesUpdate(dt) {
   }
   for (const n of G.notes) {
     if (n.state === 'done') continue;
-    if (n.held && n.type === 'hold' && (n0 - n.pressT) / n.dur >= 1) { judge(n, n.pressQ); continue; }
+    if (n.held && n.type === 'hold') { n.hp = Math.min(1, n.hp + dt / n.dur); if (n.hp >= 1) { judge(n, 'perfect'); continue; } }
     if (n.held && n.type === 'drag') {
       if (n.keyAuto) { n.prog = Math.min(1, n.prog + dt / (n.len / 300)); if (n.prog >= .95) { judge(n, n.pressQ); continue; } }
       if (n0 - n.pressT > n.dragT) { judge(n, 'miss'); continue; }
@@ -183,13 +183,13 @@ const worse = (a, b) => a === 'miss' || b === 'miss' ? 'miss' : a === 'good' || 
 // ── input
 function hits(n, p) {
   if (n.state === 'done' || n.held || n.type === 'salt') return false;
-  if (n.type === 'chain') return Math.hypot(p.x - n.dots[0][0], p.y - n.dots[0][1]) < DOT_R + 30;
-  const r = n.type === 'seal' ? LAY.seal.r + 10 : n.type === 'swipe' ? NOTE_R + 18 : NOTE_R + 14;
+  if (n.type === 'chain') return Math.hypot(p.x - n.dots[0][0], p.y - n.dots[0][1]) < DOT_R + 38;
+  const r = n.type === 'seal' ? LAY.seal.r + 24 : NOTE_R + 30;
   return Math.hypot(p.x - n.x, p.y - n.y) < r;
 }
 function notesDown(p, id) {
-  const c = G.notes.filter(n => hits(n, p)).sort((a, b) => (a.type === 'feint') - (b.type === 'feint') || a.tHit - b.tHit), n = c[0];
-  if (!n) { N.own[id] = { free: true, px: p.x, py: p.y }; return; } // a free stroke: it can still cut the salt
+  const c = G.notes.filter(n => hits(n, p)).sort((a, b) => (b.type === 'seal') - (a.type === 'seal') || (a.type === 'feint') - (b.type === 'feint') || a.tHit - b.tHit), n = c[0];
+  if (!n) { N.own[id] = { free: true, px: p.x, py: p.y, trail: [[p.x, p.y]], cross: new Set() }; return; } // a free stroke: it can still cut the salt
   const now = G.now;
   if (n.type === 'seal') { startThrow(); return; }
   if (n.type === 'feint') { judge(n, 'miss'); return; }
@@ -198,7 +198,8 @@ function notesDown(p, id) {
   if (n.type === 'swipe') { n.held = true; n.px = p.x; n.py = p.y; N.own[id] = n; return; }
   if (n.type === 'grip') { n.held = true; n.pressT = now; n.sum = 0; n.la = Math.atan2(p.y - n.y, p.x - n.x); N.own[id] = n; return; }
   if (n.type === 'chain') { n.held = true; n.pressT = now; n.got = 1; n.startQ = now - n.tHit < .2 ? 'perfect' : 'good'; N.own[id] = n; return; }
-  if (n.type === 'hold' || n.type === 'drag' || n.type === 'charge') {
+  if (n.type === 'hold') { n.held = true; N.own[id] = n; return; } // untimed: press whenever, keep pressing till it's gone
+  if (n.type === 'drag' || n.type === 'charge') {
     if (now < n.tHit - NQ.press[1] * 1.6) return; // too early to take it
     n.held = true; n.pressT = now; n.pressQ = pressGrade(n); N.own[id] = n;
   }
@@ -209,10 +210,18 @@ function tsuppariTap(n) {
 }
 function notesMove(p, id) {
   const n = N.own[id]; if (!n) return;
-  if (n.free) { // cut through any salt in flight
+  if (n.free) { // cut through any salt in flight; stroke through any swipe mark the way it points
     for (const s of G.notes) if (s.type === 'salt' && s.state !== 'done') {
       const [sx, sy, u] = saltPos(s);
       if (Math.hypot(p.x - n.px, p.y - n.py) > 10 && segDist(sx, sy, n.px, n.py, p.x, p.y) < 40) judge(s, Math.abs(u - .5) < .25 ? 'perfect' : 'good');
+    }
+    n.trail.push([p.x, p.y]); if (n.trail.length > 12) n.trail.shift();
+    for (const s of G.notes) if (s.type === 'swipe' && s.state !== 'done' && !s.held && segDist(s.x, s.y, n.px, n.py, p.x, p.y) < NOTE_R + 30) n.cross.add(s);
+    for (const s of n.cross) {
+      if (s.state === 'done') { n.cross.delete(s); continue; }
+      const [ox, oy] = n.trail[0], dx = p.x - ox, dy = p.y - oy; if (Math.hypot(dx, dy) < 34) continue;
+      const a = Math.atan2(dy, dx); n.cross.delete(s);
+      if (angDiff(a, s.ang) <= SWIPE_TOL) swipeResolve(s, a); // the wrong way through: just passing by
     }
     n.px = p.x; n.py = p.y; return;
   }
@@ -238,9 +247,10 @@ function notesMove(p, id) {
     else if (n.sum * n.dir >= Math.PI * 2 * .9) judge(n, n.pressT - n.tHit < .25 ? 'perfect' : 'good');
   }
 }
+const SWIPE_TOL = .9;
 function swipeResolve(n, a) {
   const f = (G.now - n.t0) / (n.end - n.t0);
-  judge(n, angDiff(a, n.ang) > .8 ? 'miss' : f < .6 ? 'perfect' : 'good');
+  judge(n, angDiff(a, n.ang) > SWIPE_TOL ? 'miss' : f < .6 ? 'perfect' : 'good');
 }
 function chargeRelease(n) {
   const d = Math.abs(G.now - n.pressT - n.chargeT);
@@ -252,6 +262,7 @@ function notesUp(p, id) {
   if (n.type === 'grip' && Math.abs(n.sum) < .4) { n.held = false; return; }
   if (n.type === 'chain' && n.got <= 1) { n.held = false; n.got = 0; return; }
   if (n.type === 'charge') { chargeRelease(n); return; }
+  if (n.type === 'hold') { n.held = false; return; } // let go early: it keeps what you've pressed out of it
   judge(n, 'miss'); // let go too soon
 }
 // keyboard: space takes the most urgent tappable mark; arrows swipe, string, cut and grip
@@ -286,66 +297,66 @@ function drawNotes() {
   const now = G.now;
   // strokes first (they sit under everything), then the rest, latest on the bottom
   const under = n => n.type === 'drag' || n.type === 'chain';
-  const order = G.notes.slice().sort((a, b) => under(b) - under(a) || b.tHit - a.tHit);
+  const order = G.notes.slice().sort((a, b) => (a.type === 'seal') - (b.type === 'seal') || under(b) - under(a) || b.tHit - a.tHit);
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   for (const n of order) {
     if (n.state === 'done') { drawNoteResult(n); continue; }
     const a = clamp((now - n.t0) / .18), f = clamp((now - n.t0) / (n.end - n.t0));
     if (n.type === 'ring' || n.type === 'hold') {
-      paperWash(n.x, n.y, 62, 62, .7 * a);
-      const hp = n.held ? clamp((now - n.pressT) / n.dur) : 0;
+      paperWash(n.x, n.y, 72, 72, .7 * a);
+      const hp = n.type === 'hold' ? n.hp : 0;
       if (n.type === 'hold') {
         blot(ctx, n.x, n.y, (NOTE_R - 6) * (1 - hp * .85), .88 * a, 0, 1, n.id);
         inkRing(n.x, n.y, NOTE_R, 3, .5 * a);
         if (hp) { ctx.strokeStyle = `rgba(${VERMILION.join(',')},.9)`; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(n.x, n.y, NOTE_R + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * hp); ctx.stroke(); }
-        if (!n.held) approach(n, a);
+        else timeArc(n.x, n.y, NOTE_R + 8, f, a);
         if (hp < .5) numAt(n, n.x, n.y, a * (1 - hp * 2), true);
       } else {
         inkRing(n.x, n.y, NOTE_R, 6, .9 * a); approach(n, a); numAt(n, n.x, n.y, a);
       }
     } else if (n.type === 'charge') { // a ring within a ring: the inner one fills as you hold, let go as it meets the outer
-      paperWash(n.x, n.y, 62, 62, .7 * a);
+      paperWash(n.x, n.y, 72, 72, .7 * a);
       inkRing(n.x, n.y, NOTE_R, 6, .9 * a); inkRing(n.x, n.y, NOTE_R - 14, 2, .45 * a);
       if (n.held) {
         const p = (now - n.pressT) / n.chargeT, r = (NOTE_R - 3) * Math.min(1.15, p);
         ctx.fillStyle = `rgba(${VERMILION.join(',')},${p > .9 && p < 1.1 ? .75 : .45})`; ctx.beginPath(); ctx.arc(n.x, n.y, Math.max(1, r), 0, 7); ctx.fill();
-      } else { approach(n, a); blot(ctx, n.x, n.y, 7, .8 * a, 0, 1, n.id); numAt(n, n.x - 36, n.y - 36, a); }
+      } else { approach(n, a); blot(ctx, n.x, n.y, 7, .8 * a, 0, 1, n.id); numAt(n, n.x - 42, n.y - 42, a); }
     } else if (n.type === 'swipe') {
       const aa = a * (1 - f * .6);
-      paperWash(n.x, n.y, 60, 60, .7 * a);
+      paperWash(n.x, n.y, 70, 70, .7 * a);
       ctx.save(); ctx.translate(n.x, n.y);
       timeArc(0, 0, NOTE_R + 6, f, aa);
       ctx.rotate(n.ang); ctx.strokeStyle = `rgba(${INK},${.92 * aa})`;
-      ctx.lineWidth = 11; ctx.beginPath(); ctx.moveTo(-26, 0); ctx.lineTo(20, 0); ctx.stroke();
-      ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(2, -17); ctx.lineTo(24, 0); ctx.lineTo(2, 17); ctx.stroke();
-      ctx.restore(); numAt(n, n.x - 34, n.y - 34, aa);
+      ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(-30, 0); ctx.lineTo(23, 0); ctx.stroke();
+      ctx.lineWidth = 10; ctx.beginPath(); ctx.moveTo(2, -20); ctx.lineTo(28, 0); ctx.lineTo(2, 20); ctx.stroke();
+      ctx.restore(); numAt(n, n.x - 40, n.y - 40, aa);
     } else if (n.type === 'drag') {
-      ctx.strokeStyle = `rgba(${INK},${.12 * a})`; ctx.lineWidth = 46; ctx.beginPath(); ctx.moveTo(n.x, n.y); ctx.lineTo(n.x2, n.y2); ctx.stroke();
+      ctx.strokeStyle = `rgba(${INK},${.12 * a})`; ctx.lineWidth = 52; ctx.beginPath(); ctx.moveTo(n.x, n.y); ctx.lineTo(n.x2, n.y2); ctx.stroke();
       ctx.strokeStyle = `rgba(${INK},${.4 * a})`; ctx.lineWidth = 3; ctx.setLineDash([2, 10]); ctx.beginPath(); ctx.moveTo(n.x, n.y); ctx.lineTo(n.x2, n.y2); ctx.stroke(); ctx.setLineDash([]);
-      inkRing(n.x2, n.y2, 22, 3, .7 * a);
+      inkRing(n.x2, n.y2, 26, 3, .7 * a);
       const hx = lerp(n.x, n.x2, n.prog), hy = lerp(n.y, n.y2, n.prog);
       if (n.prog > 0) { ctx.strokeStyle = `rgba(${INK},.9)`; ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(n.x, n.y); ctx.lineTo(hx, hy); ctx.stroke(); }
-      if (n.held) blot(ctx, hx, hy, 18, .92, 0, 1, n.id); else { paperWash(n.x, n.y, 56, 56, .7 * a); inkRing(n.x, n.y, NOTE_R, 6, .9 * a); approach(n, a); numAt(n, n.x, n.y, a); }
+      if (n.held) blot(ctx, hx, hy, 21, .92, 0, 1, n.id); else { paperWash(n.x, n.y, 66, 66, .7 * a); inkRing(n.x, n.y, NOTE_R, 6, .9 * a); approach(n, a); numAt(n, n.x, n.y, a); }
     } else if (n.type === 'chain') { // a string of dots: start on the ringed one, sweep through the rest
       const D = n.dots;
       ctx.strokeStyle = `rgba(${INK},${.3 * a})`; ctx.lineWidth = 3; ctx.setLineDash([2, 9]); ctx.beginPath(); D.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke(); ctx.setLineDash([]);
       if (n.got > 1) { ctx.strokeStyle = `rgba(${INK},.85)`; ctx.lineWidth = 9; ctx.beginPath(); D.slice(0, n.got).forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke(); }
-      D.forEach((p, i) => { paperWash(p[0], p[1], 24, 24, .6 * a); blot(ctx, p[0], p[1], i < n.got ? DOT_R + 3 : DOT_R - 2, (i < n.got ? .95 : .7) * a, 0, 1, n.id + i); });
+      D.forEach((p, i) => { paperWash(p[0], p[1], 28, 28, .6 * a); blot(ctx, p[0], p[1], i < n.got ? DOT_R + 3 : DOT_R - 2, (i < n.got ? .95 : .7) * a, 0, 1, n.id + i); });
       inkRing(D[0][0], D[0][1], DOT_R + 14, 4, .85 * a * (1 - f * .5)); timeArc(D[0][0], D[0][1], DOT_R + 22, f, a);
-      numAt(n, D[0][0] - 30, D[0][1] - 30, a);
+      numAt(n, D[0][0] - 34, D[0][1] - 34, a);
     } else if (n.type === 'tsuppari') { // a count: slap it down to nothing
       const k = n.slapT ? Math.max(0, 1 - (now - n.slapT) / .12) : 0, R = NOTE_R * (1 + .12 * k);
-      paperWash(n.x, n.y, 64, 64, .7 * a);
+      paperWash(n.x, n.y, 74, 74, .7 * a);
       blot(ctx, n.x, n.y, R - 4, .85 * a, 0, 1, n.id); timeArc(n.x, n.y, NOTE_R + 8, f, a);
       for (let i = 0; i < n.count; i++) { const an = -Math.PI / 2 + i * Math.PI * 2 / Math.max(n.count, 1); blot(ctx, n.x + Math.cos(an) * (NOTE_R + 18), n.y + Math.sin(an) * (NOTE_R + 18), 4, .8 * a, 0, 1, i); }
-      txt(String(n.count), n.x, n.y + 2, 34, { font: SC, italic: false, weight: 600, a, color: 'rgb(243,237,223)' });
-      numAt(n, n.x - 44, n.y - 44, a);
+      txt(String(n.count), n.x, n.y + 2, 38, { font: SC, italic: false, weight: 600, a, color: 'rgb(243,237,223)' });
+      numAt(n, n.x - 52, n.y - 52, a);
     } else if (n.type === 'feint') { // vermilion, struck through: leave it be
-      paperWash(n.x, n.y, 60, 60, .6 * a);
+      paperWash(n.x, n.y, 70, 70, .6 * a);
       redRing(n.x, n.y, NOTE_R, 5, .85 * a); approach(n, a * .8, true);
-      ctx.strokeStyle = `rgba(${VERMILION.join(',')},${.85 * a})`; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(n.x - 22, n.y + 22); ctx.lineTo(n.x + 22, n.y - 22); ctx.stroke();
+      ctx.strokeStyle = `rgba(${VERMILION.join(',')},${.85 * a})`; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(n.x - 26, n.y + 26); ctx.lineTo(n.x + 26, n.y - 26); ctx.stroke();
     } else if (n.type === 'grip') { // a ring with a curling arrow: trace round it the way it goes
-      paperWash(n.x, n.y, 70, 70, .7 * a);
+      paperWash(n.x, n.y, 80, 80, .7 * a);
       inkRing(n.x, n.y, NOTE_R - 10, 3, .5 * a);
       const s = n.dir, a0 = -Math.PI / 2, sweep = Math.PI * 1.55, done = n.held ? clamp(Math.abs(n.sum) / (Math.PI * 2)) : 0;
       ctx.strokeStyle = `rgba(${INK},${.9 * a})`; ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(n.x, n.y, NOTE_R + 4, a0, a0 + s * sweep, s < 0); ctx.stroke();
@@ -364,8 +375,8 @@ function drawNotes() {
       ctx.fillStyle = 'rgb(243,237,223)'; for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.arc(Math.cos(i * 2.4) * 10, Math.sin(i * 2.4) * 10 + 3, 2.6, 0, 7); ctx.fill(); }
       ctx.restore(); numAt(n, x - 34, y - 34, 1);
     } else if (n.type === 'seal') {
-      const z = 92 * (1 + .06 * Math.sin(now * 9)), s = ST.seals['投'];
-      paperWash(n.x, n.y, 80, 80, .6); ctx.drawImage(s.c, n.x - z / 2, n.y - z / 2, z, z);
+      const z = 2.2 * LAY.seal.r * (1 + .06 * Math.sin(now * 9)), s = ST.seals['投'];
+      paperWash(n.x, n.y, 100, 100, .6); ctx.drawImage(s.c, n.x - z / 2, n.y - z / 2, z, z);
     }
   }
 }
