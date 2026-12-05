@@ -103,6 +103,8 @@ function buildStatic() {
   ST.shadow = bake(320, 60, K, L => mass(L.wet, ellipsePts(160, 30, 140, 16, 20), TONE.qing * 1.3, 4, 2));
   ST.bar = bake(W, 80, K, L => throwBar(L));
   ST.tbar = bake(W, 80, K, L => thrustBar(L));
+  ST.enso = bake(460, 460, K, L => { reseed(33); st(L, arcPts(230, 230, 190, 184, -Math.PI * .42, Math.PI * 1.45, 40, 1.15, .4), { w: 40, tone: TONE.jiao, dry: .55, prof: 'brush' }); });
+  ST.oseal = OPPS.map(o => sealSprite(o.kanji[0], 120));
   ST.seals = { 投: sealSprite('投', 88), 勝: sealSprite('勝', 150), 負: sealSprite('負', 150), 墨: sealSprite('墨', 70) };
 }
 
@@ -227,17 +229,17 @@ window.addEventListener('keydown', e => {
 window.addEventListener('keyup', e => { if ((e.key === ' ' || e.key === 'Enter') && inp.down) { e.preventDefault(); up(null, 'key'); } });
 
 function onDown(p, id) {
-  if (G.trans) return;
+  if (G.trans || G.wipe) return;
   if (G.scene === 'bout') { if (p.key) notesKeyDown(); else notesDown(p, id); }
   else if (G.scene === 'throw' && !cueing()) throwTap();
 }
 function onUp(p, id) { if (G.scene === 'bout') notesUp(p, id); }
 function onTap() {
   const sc = G.scene;
-  if (G.trans) return;
+  if (G.trans || G.wipe) return;
   if (sc === 'title') { SFX.clack(); go(() => { G.scene = 'howto'; G.st = G.now; }); }
   else if (sc === 'howto' && G.now - G.st > .4) { pluck(4); go(() => startIntro()); }
-  else if (sc === 'intro' && G.now - G.st > .5) startBout();
+  else if (sc === 'intro' && G.now - G.st > .9) startWipe(startBout);
   else if (sc === 'result' && G.now - RS.t0 > 1.4) nextAfterResult();
   else if (sc === 'final' && G.now - G.st > 1.5) go(() => { G.scene = 'title'; G.total = { perfect: 0, miss: 0, wins: 0 }; G.oi = 0; runQueue(figTasks(0)); });
 }
@@ -248,8 +250,14 @@ function startIntro() {
   G.scene = 'intro'; G.st = G.now; G.pos = 0; G.posE = 0; G.spirit = Math.min(G.spirit, 0); G.combo = 0; G.fx = []; G.pops = []; G.hint = null; G.cue = null;
   G.bout = { perfect: 0, miss: 0 }; G.lastHitT = G.lastMissT = -9; G.lastMove = null; G.lastBy = null;
   notesReset();
+  // ink flung off him as he lands: [angle, distance, radius, delay]
+  G.intro = { done: new Set(), b: Array.from({ length: 30 }, () => [rnd(0, Math.PI * 2), rnd(150, 300), rnd(2, 10), rnd(0, .12)]) };
   pluck(0, .5); pluck(4, .4, .25); pluck(7, .35, .5);
 }
+// the intro's beats: the slash, his landing, each character of his name, the seal
+const INTRO_BEATS = [[0, () => SFX.whoosh()], [.45, () => { SFX.drum(1.3); G.ishake = 1; buzz(40); }], [.6, () => SFX.drum(.6)], [.8, () => SFX.drum(.6)], [1.05, () => { SFX.seal(); buzz(15); }]];
+// an ink curtain sweeps across; behind it the scene changes
+function startWipe(fn) { if (G.wipe) return; G.wipe = { t0: G.now, dur: .85, fn, done: false }; SFX.whoosh(); }
 // hakkeyoi: the two step in and lock; the first marks follow
 function startBout() { G.scene = 'bout'; G.st = G.now; notesReset(1.5); SFX.clack(); SFX.drum(1.1); }
 
@@ -342,7 +350,11 @@ function update(dt) {
   G.pops = G.pops.filter(p => G.now - p.t0 < 1.1);
   G.posE += (G.pos - G.posE) * Math.min(1, dt * 7);
   const sc = G.scene;
-  if (sc === 'intro' && G.now - G.st > 4.5 && !G.trans) startBout();
+  if (G.wipe) { const p = (G.now - G.wipe.t0) / G.wipe.dur; if (!G.wipe.done && p >= .5) { G.wipe.done = true; G.wipe.fn(); } if (p >= 1) G.wipe = null; }
+  if (sc === 'intro') {
+    const t = G.now - G.st; for (const [bt, f] of INTRO_BEATS) if (t >= bt && !G.intro.done.has(bt)) { G.intro.done.add(bt); f(); }
+    if (t > 8 && !G.trans) startWipe(startBout);
+  }
   if (sc === 'bout') {
     if (G.now - G.st > 1.5) { G.pos -= OPPd().chart.pushRate * dt; checkEnd(); } // he leans on you all the while
     if (G.scene === 'bout') notesUpdate(dt);
@@ -399,6 +411,7 @@ function render() {
   const k = S * DPR; ctx.setTransform(k, 0, 0, k, 0, 0);
   const sc = G.scene, n = G.now, tq = q12(n);
   if (sc === 'loading' || !SPR.pl || !SPR.opp || G.loading) { drawLoading(); drawTrans(); return; }
+  if (sc === 'intro') { drawIntro(); drawWipe(); drawTrans(); return; } // his scroll alone, full screen
 
   // ── top band: the ring, side-on (shake and the throw's lean-in stay up here)
   const sh = G.shake, sx = sh ? (Math.sin(tq * 91) * sh * .6) : 0, sy = sh ? Math.cos(tq * 77) * sh * .4 : 0;
@@ -424,11 +437,11 @@ function render() {
   if (sc === 'throw') drawThrow();
   if (sc === 'bout' && n - G.st < 1.5) drawHakkeyoi();
   if (sc === 'bout' || sc === 'throw' || sc === 'result') drawHUD();
-  if (sc === 'intro') drawIntro();
   if (sc === 'result') drawResult();
   if (sc === 'title') drawTitle();
   if (sc === 'howto') drawHowto();
   if (sc === 'final') drawFinal();
+  drawWipe();
   drawTrans();
 }
 
@@ -500,16 +513,83 @@ function drawLoading() {
   ctx.beginPath(); ctx.moveTo(W / 2 - 110, H * .58); ctx.lineTo(W / 2 - 110 + 220 * p, H * .58 - 3 * Math.sin(p * 3)); ctx.stroke();
   txt('grinding the ink…', W / 2, H * .63, 22, { a: .75 });
 }
+const easeOut = t => 1 - Math.pow(1 - clamp(t), 3);
+const backOut = t => { t = clamp(t); return 1 + 2.7 * Math.pow(t - 1, 3) + 1.7 * Math.pow(t - 1, 2); };
+function reveal(s, x, y, w, h, r) { r = clamp(r); if (r > 0) ctx.drawImage(s.c, 0, 0, s.c.width * r, s.c.height, x, y, w * r, h); }
+// the full-screen card: a slash of ink, the ensō, he lands in it, his name is brushed down the side and sealed
 function drawIntro() {
-  const n = G.now - G.st, op = OPPd(), a = Math.min(1, n * 2.5), y0 = LAY.fieldY0;
-  fig(SPR.opp.front, W - 130, LAY.fieldY1 - 4, .6, 0, false, a * .95); // his face, before you lock up
-  vtxt(op.kanji, W - 34, y0 + 46, 40, a * .8);
-  txt(['first bout', 'second bout', 'final bout'][G.oi], 30, y0 + 44, 20, { align: 'left', a: a * .8, mark: true });
-  paperWash(130, y0 + 112, 180, 60, .7 * a);
-  txt(op.name, 30, y0 + 96, 46, { align: 'left', a, italic: false, font: SC, weight: 600 });
-  txt(op.line, 30, y0 + 138, 21, { align: 'left', a: a * .85 });
-  if (n > .5) { const ta = Math.min(1, (n - .5) * 2.5); paperWash(120, y0 + 200, 125, 36, .75 * ta); op.tip.forEach((l, i) => txt(l, 30, y0 + 188 + i * 24, 19, { align: 'left', a: ta * .85, mark: !i })); }
-  if (n > .8) { paperWash(110, LAY.fieldY1 - 50, 100, 20, .8); txt('tap to step in', 30, LAY.fieldY1 - 50, 21, { align: 'left', a: .5 + .3 * Math.sin(G.now * 3) }); }
+  const n = G.now - G.st, op = OPPd(), I = G.intro, tq = q12(G.now);
+  ctx.fillStyle = 'rgba(242,236,222,.94)'; ctx.fillRect(0, 0, W, H);
+  ctx.save();
+  const sh = n > .45 ? 16 * Math.max(0, 1 - (n - .45) / .45) : 0;
+  if (sh) ctx.translate(Math.sin(tq * 91) * sh, Math.cos(tq * 77) * sh * .6);
+  const fx = W * .6, fy = Math.round(H * .69), cy = fy - 270;
+  // the ensō drawn round behind him
+  const er = clamp((n - .12) / .6);
+  if (er > 0) {
+    const a0 = -Math.PI * .42, R = 290 + 20 * Math.min(1, n / 6);
+    ctx.save(); ctx.beginPath(); ctx.moveTo(fx, cy); ctx.arc(fx, cy, R * 1.2, a0 - .05, a0 + Math.PI * 1.9 * easeOut(er)); ctx.closePath(); ctx.clip();
+    ctx.globalAlpha = .72; ctx.drawImage(ST.enso.c, fx - R, cy - R, R * 2, R * 2); ctx.restore();
+  }
+  // the slash
+  ctx.save(); ctx.translate(W / 2 + 20, cy - 40); ctx.rotate(-.2); const ss = 2.5 + .04 * n; ctx.scale(ss, ss); ctx.globalAlpha = .82;
+  reveal(ST.slash, -ST.slash.w / 2, -ST.slash.h / 2, ST.slash.w, ST.slash.h, n / .22); ctx.restore();
+  // he lands
+  const k = easeOut((n - .25) / .2);
+  if (k > 0) {
+    ctx.globalAlpha = .7 * k; ctx.drawImage(ST.shadow.c, fx - 190, fy - 26, 380, 54); ctx.globalAlpha = 1;
+    for (const [ang, d, r, dl] of I.b) { const g = easeOut((n - .45 - dl) / .12); if (g > 0) blot(ctx, fx + Math.cos(ang) * d * (.6 + .4 * g), cy + 60 + Math.sin(ang) * d * .8 * (.6 + .4 * g), r * g, .85, 0, 1, ang * 10); }
+    fig(SPR.opp.front, fx, fy, lerp(1.4, .94, k) + .006 * n, 0, false, k, 1 + .01 * Math.sin(tq * 2.4));
+  }
+  // his name, brushed down the left edge, character by character, then sealed
+  const ky = Math.round(H * .07) + 52, ks = 100;
+  [...op.kanji].forEach((c, i) => {
+    const t = clamp((n - .6 - i * .2) / .16); if (!t) return;
+    const z = lerp(1.9, 1, easeOut(t));
+    ctx.save(); ctx.translate(74, ky + i * ks * 1.04); ctx.scale(z, z); ctx.globalAlpha = t;
+    ctx.font = `${ks}px ${CAL}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = `rgb(${INK})`; ctx.fillText(c, 0, 0); ctx.restore();
+  });
+  const st1 = clamp((n - 1.05) / .18);
+  if (st1) { const z = 82 * lerp(2.2, 1, backOut(st1)), sy = ky + ks * 1.04 * op.kanji.length + 8; ctx.globalAlpha = Math.min(1, st1 * 2); ctx.drawImage(ST.oseal[G.oi].c, 74 - z / 2, sy - z / 2 + 30, z, z); ctx.globalAlpha = 1; }
+  ctx.restore();
+  // the plate: which bout, his name, what he is, how he fights
+  const y0 = Math.round(H * .71);
+  const pa = easeOut((n - .9) / .3);
+  paperWash(W * .42, y0 + 92, W * .62, 150, .9 * pa);
+  if (pa) txt(['first bout', 'second bout', 'final bout'][G.oi], 36, y0 + 16, 20, { align: 'left', a: pa * .8, mark: true });
+  const na = easeOut((n - 1.0) / .3);
+  if (na) {
+    txt(op.name, lerp(-20, 36, na), y0 + 60, 66, { align: 'left', a: na, italic: false, font: SC, weight: 600 });
+  }
+  if (pa) { // strength and pace, as ink pips
+    const pips = (lab, v, x) => { txt(lab, x, y0 + 16, 22, { font: CAL, italic: false, a: pa * .75 }); for (let i = 0; i < 3; i++) blot(ctx, x + 24 + i * 14, y0 + 17, i < v ? 5 : 3, (i < v ? .85 : .25) * pa, 0, 1, i + v * 3); };
+    pips('力', Math.round((op.weight - 1) / .15) + 1, W - 200); pips('速', G.oi + 1, W - 96);
+  }
+  reveal(ST.div, 30, y0 + 78, 320, 30, (n - 1.15) / .25);
+  const ea = easeOut((n - 1.3) / .3); if (ea) txt(op.line, 36, y0 + 112, 22, { align: 'left', a: ea * .9 });
+  const ta = easeOut((n - 1.7) / .3); if (ta) op.tip.forEach((l, i) => txt(l, 36, y0 + 150 + i * 25, 19, { align: 'left', a: ta * .8, mark: !i }));
+  if (n > 2.2) txt('tap to face him', W / 2, H - 30, 22, { a: (.5 + .3 * Math.sin(G.now * 3)) * Math.min(1, (n - 2.2) * 3) });
+}
+// the ink curtain: a ragged-edged wash sweeps across left to right, then pulls away off the right
+function drawWipe() {
+  if (!G.wipe) return;
+  const p = clamp((G.now - G.wipe.t0) / G.wipe.dur), io = t => t < .5 ? 2 * t * t : 1 - Math.pow(2 - 2 * t, 2) / 2;
+  const lead = p < .5 ? io(p * 2) : 1, tail = p < .5 ? 0 : io((p - .5) * 2);
+  const X = (u, y) => lerp(-280, W + 280, u) + (vnoise(y * .016 + 3) - .5) * 120 + (vnoise(y * .045 + 9) - .5) * 16 - (y - H / 2) * .25;
+  ctx.save(); ctx.fillStyle = `rgba(${INK},.99)`; ctx.beginPath();
+  for (let y = -20; y <= H + 20; y += 6) ctx.lineTo(X(lead, y), y);
+  for (let y = H + 20; y >= -20; y -= 6) ctx.lineTo(X(tail, y), y);
+  ctx.closePath(); ctx.fill();
+  // dry bristles dragged out at both edges
+  ctx.strokeStyle = `rgb(${INK})`; ctx.lineCap = 'round';
+  for (let i = 0; i < 40; i++) {
+    const y = (i + .5) / 40 * H + (vnoise(i * 3.7) - .5) * 20, l = 30 + vnoise(i * 1.9 + 5) * 110;
+    ctx.globalAlpha = .35 + .4 * vnoise(i * 2.3); ctx.lineWidth = 1.5 + vnoise(i * 4.1) * 4;
+    if (lead < 1) { const x = X(lead, y); ctx.beginPath(); ctx.moveTo(x - 4, y); ctx.lineTo(x + l, y + (vnoise(i) - .5) * 6); ctx.stroke(); }
+    if (tail > 0) { const x = X(tail, y); ctx.beginPath(); ctx.moveTo(x + 4, y); ctx.lineTo(x - l * .8, y + (vnoise(i + 9) - .5) * 6); ctx.stroke(); }
+  }
+  if (lead < 1) for (let i = 0; i < 14; i++) { const y = vnoise(i * 5.1 + 2) * H; blot(ctx, X(lead, y) + 40 + vnoise(i * 3.3) * 120, y, 2 + vnoise(i * 7.7) * 7, .8, 0, 1, i); }
+  ctx.restore();
 }
 function drawResult() {
   const n = G.now - RS.t0, cy = (LAY.fieldY0 + LAY.fieldY1) / 2 - 60;
