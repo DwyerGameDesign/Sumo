@@ -228,3 +228,106 @@ const PL_POSES = {
   squat: { id: 8, cr: 1, armL: 'knees', armR: 'knees', lean: .2 },
   locked: { id: 9, cr: .45, armL: 'locked', armR: 'locked', lean: .3 },
 };
+
+// ── side view: two rikishi locked chest to chest. Faces right (+x); the opponent is drawn mirrored.
+// Same units as above: feet on y=0, about 520 tall standing. lean > 0 tips the body forward at the hip.
+function sideArm(mode) { // shoulder→elbow→hand, local to the torso (upright, facing +x)
+  switch (mode) {
+    case 'push': return [[40, -235], [140, -225], [235, -250]];
+    case 'over': return [[40, -240], [120, -300], [225, -300]];
+    case 'flail': return [[30, -240], [-40, -320], [-30, -410]];
+    case 'drop': return [[30, -235], [60, -140], [70, -60]];
+    default: return [[40, -235], [120, -150], [215, -95]]; // grip: reaching for his belt
+  }
+}
+function rikishiSide(L, P, K, red) {
+  reseed(K.seed * 1000 + (P.id || 1) * 131 + 7);
+  const cr = P.cr || 0, lean = P.lean || 0, w = K.w, bw = K.w * K.belly, bt = K.tone;
+  const hip = [P.dx || 0, -180 + cr * 62];
+  const ca = Math.cos(lean), sa = Math.sin(lean);
+  const U = (x, y) => [hip[0] + x * ca - y * sa, hip[1] + x * sa + y * ca];
+  const fF = [P.front ?? 80, 0], fB = [-(P.back ?? 110), 0];
+
+  // ── legs: back leg first (paler, behind), then the front one
+  const leg = (f, near, s) => {
+    const h = U(s * 30, 10), mid = [(h[0] + f[0]) / 2, (h[1] + f[1]) / 2];
+    const bend = 46 + cr * 60, k = [mid[0] + bend * .9, mid[1] - bend * .25];
+    const tone = (near ? TONE.dan * .8 : TONE.dan * .55) * bt;
+    const lb = limb([h, k, [f[0], f[1] - 20]], [72 * bw, 46, 30]);
+    mass(L.wet, lb.poly, tone, 3, s + 50);
+    st(L, [h, k, [f[0] + 4, f[1] - 18]], { w: near ? 7 : 4, tone: near ? TONE.nong : TONE.zhong, dry: .4, prof: 'robe' });
+    mass(L.wet, ellipsePts(f[0] + 18, f[1] - 8, 40, 11, 12), TONE.zhong * (near ? .8 : .55), 2, s + 60);
+    st(L, [[f[0] - 20, f[1] - 1], [f[0] + 20, f[1] + 1], [f[0] + 58, f[1] - 4]], { w: 6, tone: near ? TONE.nong : TONE.zhong, dry: .35, prof: 'brush' });
+  };
+  leg(fB, false, -1); leg(fF, true, 1);
+
+  // ── arms: far arm behind the body (pale), near arm in front
+  const arm = (mode, near) => {
+    const [S, E, Hn] = sideArm(mode).map(p => near ? p : [p[0] - 30, p[1] - 8]);
+    const pts = [U(S[0] * w, S[1]), U(E[0], E[1]), U(Hn[0], Hn[1])];
+    const lb = limb(pts, [44 * w, 32, 24]);
+    mass(L.wet, lb.poly, TONE.dan * (near ? .85 : .5) * bt, 3, near ? 70 : 71);
+    if (near) {
+      st(L, lb.A, { w: 8, tone: TONE.nong, dry: .38, prof: 'robe' });
+      st(L, lb.B.slice(1), { w: 4.5, tone: TONE.zhong, dry: .5, prof: 'tip' });
+    } else st(L, lb.A, { w: 4, tone: TONE.zhong, dry: .55, prof: 'tip' });
+    const h = pts[2], hr = 24;
+    mass(L.wet, ellipsePts(h[0], h[1], hr, hr * .86, 12), TONE.dan * (near ? 1.05 : .6) * bt, 2, near ? 72 : 73);
+    if (near) for (let i = 0; i < 3; i++) { const a = -.5 + i * .45 + lean; st(L, [[h[0] + Math.cos(a) * hr * .3, h[1] + Math.sin(a) * hr * .3], [h[0] + Math.cos(a) * hr * 1.1, h[1] + Math.sin(a) * hr * 1.1]], { w: 3, tone: TONE.zhong, dry: .3, prof: 'tip' }); }
+  };
+  arm(P.armFar || P.arm || 'grip', false);
+
+  // ── torso, profile: flat-ish back on the left, the belly bulging forward
+  const rel = [[-96, 18], [-122, -70], [-114, -170], [-84, -246], [-28, -284], [40, -282], [96, -246], [128, -186], [160 * bw, -112], [164 * bw, -50], [136 * bw, 4], [70, 26], [0, 30]];
+  const torso = rel.map(([x, y]) => U(x, y));
+  mass(L.wet, torso, TONE.dan * bt, 4, 80, [...U(0, -284), ...U(0, 20), 1, .8]);
+  st(L, [U(-84, -246), U(-114, -170), U(-122, -70), U(-98, 12)], { w: 15, tone: TONE.nong, dry: .32, prof: 'robe', side: .8, darkDir: [-1, 0] });
+  st(L, [U(96, -246), U(128, -186), U(160 * bw, -112), U(164 * bw, -50), U(136 * bw, 4)], { w: 12, tone: TONE.nong, dry: .35, prof: 'robe', side: .8, darkDir: [1, 0] });
+  st(L, [U(60, -214), U(104, -200), U(122, -178)], { w: 5, tone: TONE.zhong, dry: .45, prof: 'tip' }); // chest
+  st(L, [U(120 * bw, -40), U(150 * bw, -60)], { w: 4, tone: TONE.zhong, dry: .5, prof: 'tip' }); // belly fold
+
+  // ── mawashi: band round the hips, the knot standing out at the back
+  mass(L.wet, [U(-110, -22), U(150 * bw, -26), U(140 * bw, 18), U(-104, 22)], TONE.zhong * .85, 3, 81);
+  st(L, [U(-110, -24), U(20, -30), U(150 * bw, -28)], { w: 8, tone: TONE.nong, dry: .5, prof: 'even' });
+  st(L, [U(-104, 24), U(20, 28), U(140 * bw, 20)], { w: 7, tone: TONE.nong, dry: .55, prof: 'even' });
+  mass(L.wet, [U(-104, -20), U(-130, -16), U(-132, 14), U(-104, 18)], TONE.nong * .9, 2, 82);
+  st(L, [U(-130, -16), U(-131, 14)], { w: 4, tone: TONE.jiao, dry: .45, prof: 'even' });
+  st(L, [U(130 * bw, 22), U(122 * bw, 70), U(110 * bw, 96)], { w: 5, tone: TONE.nong, dry: .4, prof: 'tip' }); // sagari
+
+  arm(P.arm || 'grip', true);
+
+  // ── head in profile: nose and brow to the right, hair cap to the left, topknot folded forward
+  const hr = 48 * K.head, hc = U(52, -326 + (P.duck || 0)), hx = hc[0], hy = hc[1];
+  mass(L.wet, ellipsePts(hx, hy, hr * .95, hr * 1.06, 20), TONE.qing * 1.6 * bt, 2, 83);
+  st(L, [[hx + hr * .7, hy - hr * .7], [hx + hr * .96, hy - hr * .2], [hx + hr * .9, hy + hr * .5], [hx + hr * .5, hy + hr * 1.0], [hx, hy + hr * 1.06]], { w: 6, tone: TONE.nong, dry: .35, prof: 'tip' });
+  const cap = arcPts(hx, hy, hr * 1.0, hr * 1.1, Math.PI * .62, Math.PI * 1.62, 14).map(p => [p[0], p[1]]);
+  cap.push([hx + hr * .2, hy - hr * .7], [hx - hr * .25, hy - hr * .15], [hx - hr * .55, hy + hr * .4]);
+  mass(L.wet, cap, TONE.nong * 1.05, 2, 84);
+  // face
+  const f = P.face || 'strain', B = TONE.jiao, bw2 = 1.5 * (K.brow || 1);
+  st(L, [[hx + hr * .92, hy - hr * .04], [hx + hr * 1.18, hy + hr * .26], [hx + hr * .95, hy + hr * .34]], { w: 5, tone: TONE.nong, dry: .3, prof: 'tip' }); // nose
+  st(L, [[hx + hr * .38, hy - hr * .3 + (f === 'pain' || f === 'dazed' ? -4 : 4)], [hx + hr * .8, hy - hr * .26 + (f === 'pain' || f === 'dazed' ? 4 : -4)]], { w: 6 * bw2, tone: B, dry: .35, prof: 'nail' }); // brow
+  if (f === 'dazed') st(L, arcPts(hx + hr * .62, hy - hr * .04, hr * .1, hr * .1, 0, Math.PI * 3, 10), { w: 2.5, tone: B, dry: .3, prof: 'even' });
+  else { st(L, [[hx + hr * .5, hy - hr * .06], [hx + hr * .76, hy - hr * .08]], { w: 4, tone: B, dry: .2, prof: 'lens' }); if (f === 'shout') blot(L.dry, hx + hr * .66, hy - hr * .07, 3, .95, 0, 1, 5); }
+  if (f === 'shout' || f === 'pain') mass(L.wet, ellipsePts(hx + hr * .78, hy + hr * .62, hr * .14, hr * .16, 10), TONE.jiao, 1.2, 85);
+  else st(L, [[hx + hr * .62, hy + hr * .62], [hx + hr * .88, hy + hr * .6]], { w: 4, tone: B, dry: .3, prof: 'lens' });
+  st(L, arcPts(hx - hr * .08, hy + hr * .08, hr * .16, hr * .26, -1.3, 1.6, 6), { w: 4, tone: TONE.zhong, dry: .4, prof: 'tip' }); // ear
+  if (K.beard) st(L, [[hx + hr * .3, hy + hr * .5], [hx + hr * .5, hy + hr * .85], [hx + hr * .7, hy + hr * .95]], { w: 4, tone: TONE.nong, dry: .5, prof: 'nail' });
+  if (K.scar) st(L, [[hx + hr * .3, hy - hr * .5], [hx + hr * .5, hy + hr * .1]], { w: 4, tone: TONE.nong, dry: .3, prof: 'tip' });
+  if (K.wild) for (let i = 0; i < 5; i++) { const a = Math.PI * (.85 + i * .16), r0 = hr * .98, r1 = hr * (1.45 + (i % 2) * .2); st(L, [[hx + Math.cos(a) * r0, hy + Math.sin(a) * r0], [hx + Math.cos(a + .15) * r1, hy + Math.sin(a + .15) * r1]], { w: 5, tone: TONE.jiao, dry: .55, prof: 'nail' }); }
+  // chonmage: a small fan folded forward over the crown
+  const ty = hy - hr * 1.02;
+  mass(L.wet, [[hx - hr * .3, ty + hr * .08], [hx + hr * .5, ty - hr * .12], [hx + hr * .62, ty + hr * .06], [hx - hr * .2, ty + hr * .22]], TONE.jiao * .95, 2, 86);
+  st(L, [[hx - hr * .3, ty + hr * .12], [hx + hr * .2, ty - hr * .06], [hx + hr * .62, ty + hr * .02]], { w: 5, tone: TONE.jiao, dry: .3, prof: 'tip' });
+  if (red) st(L, [[hx - hr * .3, ty + hr * .02], [hx - hr * .3, ty + hr * .26]], { w: 5, tone: 1, dry: .15, prof: 'even', color: VERMILION }); // your topknot cord
+}
+const SIDE_POSES = {
+  lock: { id: 1, lean: .5, cr: .4, front: 70, back: 120, arm: 'grip', face: 'strain' },
+  drive: { id: 2, lean: .72, cr: .48, front: 40, back: 190, arm: 'push', face: 'shout' },
+  reel: { id: 3, lean: .12, cr: .25, front: 110, back: 40, arm: 'grip', armFar: 'drop', face: 'pain' },
+  brace: { id: 4, lean: .38, cr: .75, front: 130, back: 90, arm: 'grip', face: 'strain' },
+  fall: { id: 5, lean: -.55, cr: .1, front: 150, back: 10, arm: 'flail', armFar: 'flail', face: 'dazed' },
+  throwing: { id: 6, lean: .35, cr: .55, front: 90, back: 150, arm: 'over', face: 'shout' },
+  thrown: { id: 7, lean: 1.05, cr: .15, front: 20, back: 40, arm: 'flail', armFar: 'flail', face: 'dazed' },
+  squat: { id: 8, lean: .38, cr: 1, front: 60, back: 80, arm: 'drop', armFar: 'drop', face: 'strain' },
+};
