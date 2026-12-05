@@ -8,11 +8,11 @@ const NQ = { ring: [.07, .15], press: [.1, .22] }; // perfect / good windows, se
 const NOTE_R = 40;
 const N = { queue: [], nextPhrase: 0, id: 0, own: {}, last: null };
 
-function notesReset(delay = 1.2) { G.notes = []; N.queue = []; N.own = {}; N.nextPhrase = G.now + delay; N.last = null; }
+function notesReset(delay = 1.2) { G.notes = []; N.queue = []; N.own = {}; N.last = null; startPhase(delay); }
 function notesClear() { G.notes = G.notes.filter(n => n.state === 'done'); N.queue = []; N.own = {}; }
-function notesResume(delay = .7) { N.nextPhrase = G.now + delay; }
+function notesResume(delay = .7) { startPhase(delay); }
 
-const field = () => ({ x0: 64, x1: W - 64, y0: LAY.fieldY0 + 36, y1: LAY.fieldY1 - 28 });
+const field = () => ({ x0: 64, x1: W - 64, y0: LAY.fieldY0 + 56, y1: LAY.fieldY1 - 28 });
 function pickW(mix) { let t = 0; for (const k in mix) t += mix[k]; let r = Math.random() * t; for (const k in mix) if ((r -= mix[k]) < 0) return k; return 'ring'; }
 const DIRS = { R: 0, DR: Math.PI / 4, D: Math.PI / 2, DL: Math.PI * .75, L: Math.PI, UL: -Math.PI * .75, U: -Math.PI / 2, UR: -Math.PI / 4 };
 const angDiff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
@@ -26,7 +26,7 @@ function buildPhrase() {
     N.queue.push({ at, type, num: i + 1 });
     at += c.gap * (type === 'swing' || type === 'hold' ? 1.45 : type === 'drag' ? 1.6 : 1);
   }
-  N.nextPhrase = at + c.rest;
+  G.ph.len = n; G.ph.built = true; G.ph.builtT = G.now; SFX.clack();
 }
 function place(type) {
   const F = field(), live = G.notes.filter(n => n.state !== 'done');
@@ -62,8 +62,8 @@ function spawn(q) {
 
 function notesUpdate(dt) {
   const n0 = G.now;
-  if (G.scene === 'bout') {
-    if (!N.queue.length && n0 >= N.nextPhrase) buildPhrase();
+  if (G.scene === 'bout' && G.ph && G.ph.kind === 'input') {
+    if (!G.ph.built && n0 >= G.ph.at) buildPhrase();
     while (N.queue.length && N.queue[0].at <= n0) { if (!spawn(N.queue[0])) { N.queue[0].at += .15; break; } N.queue.shift(); }
     // the seal: spirit full → a red seal waits in the corner of the field
     const seal = G.notes.find(n => n.type === 'seal');
@@ -78,6 +78,8 @@ function notesUpdate(dt) {
     if (!n.held && n0 > n.end) judge(n, 'miss');
   }
   G.notes = G.notes.filter(n => n.state !== 'done' || n0 - n.tEnd < .55);
+  // the phrase is spent: every mark judged → the clash plays out above
+  if (G.scene === 'bout' && G.ph && G.ph.kind === 'input' && G.ph.built && !N.queue.length && !G.notes.some(n => n.state !== 'done' && n.type !== 'seal') && G.ph.tally.length >= G.ph.len) startClash();
 }
 
 function judge(n, q) {

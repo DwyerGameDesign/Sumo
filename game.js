@@ -12,11 +12,11 @@ let BG = null, SPR = { opp: null, pl: null }, ST = {};
 // how hard he leans on you every second, and what a miss costs you
 const OPPS = [
   { name: 'Iwayama', kanji: '岩山', line: 'the rock that does not move', look: { mawashi: PIG.moss, seed: 3, w: 1.05, belly: 1.1, head: 1, tone: 1, brow: 1 }, weight: 1,
-    chart: { n: [3, 4], gap: .78, rest: 1.25, life: 1.5, swingSpd: 1, pushRate: .012, dmg: .05, mix: { ring: 5, swipe: 3, swing: 1 } }, tip: ['Tap as the ring closes.', 'Swipe where the brush points.'] },
+    chart: { n: [4, 5], gap: .78, rest: 1.25, life: 1.5, swingSpd: 1, pushRate: .012, dmg: .05, mix: { ring: 5, swipe: 3, swing: 1 } }, tip: ['Tap as the ring closes.', 'Swipe where the brush points.'] },
   { name: 'Kurokumo', kanji: '黒雲', line: 'a black cloud that swallows the sun', look: { mawashi: PIG.murasaki, seed: 7, w: .98, belly: 1, head: .95, tone: 1.35, brow: 1.35, beard: true }, weight: 1.15,
-    chart: { n: [3, 5], gap: .62, rest: 1.05, life: 1.32, swingSpd: 1.3, pushRate: .02, dmg: .065, mix: { ring: 4, swipe: 3, swing: 2, hold: 2, drag: 2 } }, tip: ['Hold until the ink is gone.', 'Follow his stroke.'] },
+    chart: { n: [4, 6], gap: .62, rest: 1.05, life: 1.32, swingSpd: 1.3, pushRate: .02, dmg: .065, mix: { ring: 4, swipe: 3, swing: 2, hold: 2, drag: 2 } }, tip: ['Hold until the ink is gone.', 'Follow his stroke.'] },
   { name: 'Ōarashi', kanji: '大嵐', line: 'the great storm off the northern sea', look: { mawashi: PIG.prussian, seed: 11, w: 1.12, belly: 1.15, head: 1.08, tone: 1.15, brow: 1.6, scar: true, wild: true, beard: true }, weight: 1.3,
-    chart: { n: [4, 6], gap: .5, rest: .85, life: 1.15, swingSpd: 1.6, pushRate: .028, dmg: .08, mix: { ring: 4, swipe: 3, swing: 2, hold: 2, drag: 3 } }, tip: ['A storm of marks.', 'Keep your count.'] },
+    chart: { n: [5, 7], gap: .5, rest: .85, life: 1.15, swingSpd: 1.6, pushRate: .028, dmg: .08, mix: { ring: 4, swipe: 3, swing: 2, hold: 2, drag: 3 } }, tip: ['A storm of marks.', 'Keep your count.'] },
 ];
 const PLAYER_LOOK = { mawashi: PIG.kaki, seed: 21, w: .92, belly: .95, head: .95, tone: .85, brow: 1 };
 
@@ -88,6 +88,7 @@ function layout() {
   LAY.gap = 228 * SIDE_S; LAY.travel = W / 2 - LAY.ringL - LAY.gap - 120 * SIDE_S;
   LAY.seal = { x: W - 76, y: H - 88, r: 46 };
   LAY.barY = Math.round((LAY.fieldY0 + LAY.fieldY1) / 2) - 40;
+  LAY.expand = Math.round(H * .24); LAY.tallyY = ringY + 76;
   return Math.min(1.6, S * DPR);
 }
 
@@ -253,7 +254,7 @@ function onTap() {
 function go(fn) { G.trans = { t0: G.now, dur: .55, fn, done: false }; }
 function startIntro() {
   G.scene = 'intro'; G.st = G.now; G.pos = 0; G.posE = 0; G.spirit = Math.min(G.spirit, 0); G.combo = 0; G.fx = []; G.pops = []; G.hint = null; G.cue = null;
-  G.bout = { perfect: 0, miss: 0 }; G.lastHitT = G.lastMissT = -9; G.lastMove = null; G.lastBy = null;
+  G.bout = { perfect: 0, miss: 0 }; G.clash = null; G.ph = null; G.lastHitT = G.lastMissT = -9; G.lastMove = null; G.lastBy = null;
   notesReset();
   // ink flung off him as he lands: [angle, distance, radius, delay]
   G.intro = { done: new Set(), b: Array.from({ length: 30 }, () => [rnd(0, Math.PI * 2), rnd(150, 300), rnd(2, 10), rnd(0, .12)]) };
@@ -264,7 +265,7 @@ const INTRO_BEATS = [[0, () => SFX.whoosh()], [.45, () => { SFX.drum(1.3); G.ish
 // an ink curtain sweeps across; behind it the scene changes
 function startWipe(fn) { if (G.wipe) return; G.wipe = { t0: G.now, dur: .85, fn, done: false }; SFX.whoosh(); }
 // hakkeyoi: the two step in and lock; the first marks follow
-function startBout() { G.scene = 'bout'; G.st = G.now; notesReset(1.5); SFX.clack(); SFX.drum(1.1); }
+function startBout() { G.scene = 'bout'; G.st = G.now; G.clash = null; G.ph = null; notesReset(1.5); SFX.clack(); SFX.drum(1.1); }
 
 // meter cue: a short beat before the throw meter runs. The bar paints on, the needle waits and quivers,
 // the world slows and the view leans in on the two of them; then the needle goes. Counted in real time.
@@ -277,34 +278,88 @@ function teach(key, text) { if (G.seen.has(key)) return; G.seen.add(key); G.hint
 const pingPong = (m, dt) => { m.u += m.dir * m.spd * dt; if (m.u > 1) { m.u = 2 - m.u; m.dir = -1; } else if (m.u < 0) { m.u = -m.u; m.dir = 1; } };
 const contact = () => [W / 2 + G.posE * LAY.travel, LAY.ringY - 125];
 
-// every mark lands here: a hit drives him back, a miss gives him ground
+// every mark lands in the phrase's tally; the ring above only strains. The clash spends it all at once.
 function noteResult(q, n) {
-  const op = OPPd(), c = op.chart, [cx, cy] = contact();
+  const [cx, cy] = contact(), ph = G.ph;
+  if (ph && ph.kind === 'input') ph.tally.push({ q, type: n.type, t: G.now });
   if (q === 'miss') {
-    G.pos -= c.dmg; G.spirit = Math.max(0, G.spirit - 6); G.combo = 0; G.lastMissT = G.now; G.lastBy = n.type === 'drag' || n.type === 'hold' ? 'force' : 'push'; G.bout.miss++;
-    G.shake = 7; buzz(30); SFX.thud(); splat(cx - 30, cy + 10, 5, .7);
-    checkEnd(); return;
+    G.spirit = Math.max(0, G.spirit - 6); G.combo = 0; G.lastMissT = G.now; G.bout.miss++;
+    if (ph) ph.lean -= 9;
+    G.shake = 4; buzz(30); SFX.thud(); splat(cx - 30, cy + 10, 3, .5);
+    return;
   }
   const perfect = q === 'perfect';
   G.combo++;
-  G.pos += (perfect ? .07 : .04) * (G.combo >= 5 ? 1.25 : 1) / op.weight;
   G.spirit = Math.min(100, G.spirit + (perfect ? 8 : 4));
-  G.lastHitT = G.now; G.lastMove = G.combo >= 5 ? 'shove' : 'force';
+  G.lastHitT = G.now; if (ph) ph.lean += perfect ? 5 : 3;
   if (perfect) { G.bout.perfect++; pluck(Math.min(10, 3 + (G.combo % 8))); } else pluck(3, .35);
-  SFX.slap(); G.shake = perfect ? 6 : 3; buzz(perfect ? 20 : 10);
-  splat(cx + 20, cy, perfect ? 8 : 4, perfect ? .9 : .6);
-  if (perfect) addFx({ type: 'streak', x: cx + 30, y: cy - 10, rot: rnd(-.4, .2), sc: .4, dur: .3, i: Math.floor(Math.random() * 3) });
+  SFX.slap(); G.shake = perfect ? 3 : 1.5; buzz(perfect ? 20 : 10);
   if (G.combo && G.combo % 10 === 0) pop(`${G.combo} unbroken`, 'pl', true);
-  checkEnd();
+}
+
+// ── phases: an input phrase (the marks), then the clash (the ring takes the screen and the phrase resolves)
+function startPhase(delay = .7) {
+  G.ph = { kind: 'input', t0: G.now, at: G.now + delay, built: false, len: 0, tally: [], lean: 0, n: (G.ph && G.ph.n || 0) + 1 };
+}
+const CLASH = { lean: .36, impact: .6, settle: 1.42, dur: 1.85 }; // seconds into the clash
+function startClash() {
+  const ph = G.ph, op = OPPd(), c = op.chart, T = ph.tally;
+  const perf = T.filter(t => t.q === 'perfect').length, good = T.filter(t => t.q === 'good').length, miss = T.length - perf - good;
+  let delta, kind;
+  if (!miss) {
+    const flawless = perf === T.length;
+    delta = (.1 + .045 * perf + .025 * good) * (flawless ? 1.25 : 1) / op.weight;
+    kind = flawless ? 'flawless' : 'push';
+  } else {
+    delta = -Math.max(.22, .24 + c.dmg * 2.4 + .08 * (miss - 1) - .015 * (perf + good));
+    kind = 'broken';
+  }
+  const from = G.pos, to = Math.max(-1.05, Math.min(1.05, from + delta));
+  ph.kind = 'clash'; ph.t0 = G.now; ph.perf = perf; ph.good = good; ph.miss = miss;
+  G.clash = { t0: G.now, from, to, delta, kind, win: delta > 0, fx: W / 2 + lerp(from, to, .4) * LAY.travel, hit: false, ended: false,
+    by: T.some(t => t.q === 'miss' && (t.type === 'drag' || t.type === 'hold')) ? 'force' : 'push' };
+  G.notes = G.notes.filter(n => n.type !== 'seal'); G.hint = null;
+  SFX.drum(.7); SFX.roll(CLASH.impact * .9);
+}
+function clashUpdate() {
+  const C = G.clash, t = G.now - C.t0;
+  if (!C.hit && t >= CLASH.impact) {
+    C.hit = true; G.pos = C.to; G.hitstop = .11;
+    const [cx, cy] = contact();
+    if (C.win) {
+      G.lastMove = C.kind === 'flawless' || G.combo >= 5 ? 'shove' : 'force'; G.lastHitT = G.now;
+      G.shake = C.kind === 'flawless' ? 18 : 12; buzz(C.kind === 'flawless' ? 70 : 45); SFX.drum(1.3); SFX.slap(); SFX.whoosh();
+      addFx({ type: 'streak', x: cx + 40, y: cy - 10, rot: rnd(-.25, .1), sc: .9, dur: .55, i: 1 });
+      addFx({ type: 'streak', x: cx + 10, y: cy + 30, rot: rnd(-.1, .2), sc: .6, dur: .5, i: 2 });
+      if (C.kind === 'flawless') addFx({ type: 'slash', x: cx + 20, y: cy - 20, rot: .35, sc: .75, dur: .9 });
+      splat(cx + 60, cy, 10, 1);
+    } else {
+      G.lastBy = C.by; G.lastMissT = G.now; G.combo = 0;
+      G.shake = 20; buzz([40, 30, 60]); SFX.drum(1.2); SFX.thud(); SFX.drum(.8, .12);
+      addFx({ type: 'streak', x: cx - 60, y: cy, rot: Math.PI + rnd(-.15, .15), sc: .9, dur: .55, i: 0 });
+      splat(cx - 70, cy + 10, 12, 1.1);
+    }
+  }
+  if (C.hit && !C.ended && t >= CLASH.impact + (Math.abs(C.to) >= 1 ? .95 : .5)) { C.ended = true; checkEnd(); if (G.scene !== 'bout') return; }
+  if (t >= CLASH.dur) { G.clash = null; startPhase(.25); }
+}
+// how far into the clash's camera move we are: lean in, hold through the step, ease back out
+function camEnv() {
+  if (!G.clash && !(G.scene === 'result' && RS.cam)) return 0;
+  const t = G.clash ? G.now - G.clash.t0 : 0;
+  if (!G.clash) return Math.max(0, 1 - (G.now - RS.t0) / .5);
+  const io = x => x < .5 ? 2 * x * x : 1 - Math.pow(2 - 2 * x, 2) / 2;
+  return t < CLASH.lean ? io(t / CLASH.lean) : t < CLASH.settle ? 1 : 1 - io(clamp((t - CLASH.settle) / (CLASH.dur - CLASH.settle)));
 }
 function checkEnd() {
   if (G.scene !== 'bout' && G.scene !== 'throw') return;
+  if (G.clash && !G.clash.ended) return; // the clash finishes its step before the bout is called
   if (G.pos >= 1) endBout(true); else if (G.pos <= -1) endBout(false);
 }
 const KIMARITE = { force: ['Yorikiri', 'forced out'], shove: ['Oshidashi', 'pushed out'], push: ['Oshidashi', 'pushed out'], throw: ['Uwatenage', 'overarm throw'], slip: ['Utchari', 'thrown at the edge'] };
 function endBout(win) {
   G.pos = Math.max(-1, Math.min(1, G.pos));
-  G.scene = 'result'; RS = { win, t0: G.now, km: KIMARITE[win ? G.lastMove || 'force' : G.lastBy || 'force'], stamped: false };
+  const cam = !!G.clash; G.clash = null; G.scene = 'result'; RS = { cam, win, t0: G.now, km: KIMARITE[win ? G.lastMove || 'force' : G.lastBy || 'force'], stamped: false };
   G.hint = null; G.pops = []; G.cue = null; G.notes = []; notesClear();
   if (win) { G.total.wins++; G.total.perfect += G.bout.perfect; } G.total.miss += G.bout.miss;
   SFX.drum(1.3); if (win) { SFX.gong(); } else { SFX.drum(.8, .3); }
@@ -347,13 +402,16 @@ function update(dt) {
   G.real = (G.real || 0) + dt;
   if (G.cue && cueP() >= 1) { G.cue = null; pluck(6, .35); buzz(12); }
   if (G.cue) dt *= 1 - .7 * cueEnv(); // slow-motion, easing in and out
+  if (G.hitstop > 0) { G.hitstop -= dt; dt *= .06; } // the frame holds on impact
+  else if (G.clash) { const t = G.now - G.clash.t0; if (t < CLASH.impact && t > CLASH.lean * .6) dt *= .55; } // the breath before it
   G.now += dt;
   if (G.shake > 0) G.shake = Math.max(0, G.shake - dt * 40);
   if (G.trans && !G.trans.done && G.now - G.trans.t0 > G.trans.dur / 2) { G.trans.done = true; G.trans.fn(); }
   if (G.trans && G.now - G.trans.t0 > G.trans.dur) G.trans = null;
   G.fx = G.fx.filter(f => G.now - f.t0 < f.dur);
   G.pops = G.pops.filter(p => G.now - p.t0 < 1.1);
-  G.posE += (G.pos - G.posE) * Math.min(1, dt * 7);
+  G.posE += (G.pos - G.posE) * Math.min(1, dt * (G.clash ? 4.2 : 7));
+  if (G.ph) G.ph.leanE = (G.ph.leanE || 0) + ((G.ph.kind === 'input' ? clamp(G.ph.lean, -26, 20) : 0) - (G.ph.leanE || 0)) * Math.min(1, dt * 6);
   const sc = G.scene;
   if (G.wipe) { const p = (G.now - G.wipe.t0) / G.wipe.dur; if (!G.wipe.done && p >= .5) { G.wipe.done = true; G.wipe.fn(); } if (p >= 1) G.wipe = null; }
   if (sc === 'intro') {
@@ -361,7 +419,7 @@ function update(dt) {
     if (t > 8 && !G.trans) startWipe(startBout);
   }
   if (sc === 'bout') {
-    if (G.now - G.st > 1.5) { G.pos -= OPPd().chart.pushRate * dt; checkEnd(); } // he leans on you all the while
+    if (G.clash) clashUpdate();
     if (G.scene === 'bout') notesUpdate(dt);
   }
   if (sc === 'throw') {
@@ -401,7 +459,7 @@ function label(s, x, y, size, o = {}) {
   const tw = ctx.measureText(s).width, mark = o.mark !== false, padX = size * .55, w = tw + padX * 2 + (mark ? size * .5 : 0), h = size * 1.5;
   ctx.globalAlpha = a; ctx.translate(x, y + (o.lift ?? 0)); slip(ctx, -w / 2, -h / 2, w, h, o.fill);
   if (mark) { ctx.fillStyle = `rgb(${VERMILION.join(',')})`; const m = size * .26; ctx.fillRect(-w / 2 + padX * .75, -m / 2, m, m); }
-  ctx.fillStyle = PIG.sumi; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(s, mark ? size * .25 : 0, 1);
+  ctx.fillStyle = o.color || PIG.sumi; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(s, mark ? size * .25 : 0, 1);
   ctx.restore();
 }
 const q12 = t => Math.floor(t * 12) / 12; // figures step on twos
@@ -413,6 +471,7 @@ function sidePoses() {
   if (sc === 'result') return RS.win ? ['drive', 'fall'] : ['fall', 'drive'];
   if (sc === 'throw') return TH.phase !== 'done' ? ['throwing', 'lock'] : TH.q >= .5 ? ['throwing', 'thrown'] : ['reel', 'drive'];
   if (n - G.st < .45) return ['squat', 'squat'];
+  if (G.clash) { const t = n - G.clash.t0; if (t < CLASH.impact) return t > CLASH.lean ? ['brace', 'brace'] : ['lock', 'lock']; if (t < CLASH.impact + .8) return G.clash.win ? ['drive', 'reel'] : ['reel', 'drive']; }
   if (n - G.lastHitT < .3) return ['drive', 'reel'];
   if (n - G.lastMissT < .3) return ['reel', 'drive'];
   if (G.posE < -.62) return ['brace', 'drive'];
@@ -431,11 +490,18 @@ function render() {
 
   // ── top band: the ring, side-on (shake and the throw's lean-in stay up here)
   const sh = G.shake, sx = sh ? (Math.sin(tq * 91) * sh * .6) : 0, sy = sh ? Math.cos(tq * 77) * sh * .4 : 0;
-  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, LAY.divY); ctx.clip(); ctx.translate(sx, sy);
+  // in a clash the ring takes the screen: the band opens down over the field and the view leans in on the pair
+  const ce = camEnv(), cam = clashCam(ce), bandY = LAY.divY + ce * LAY.expand;
+  if (ce) { // the field goes quiet under a wash while the ring plays
+    ctx.save(); ctx.globalAlpha = ce; ctx.fillStyle = 'rgb(236,229,212)'; ctx.fillRect(0, LAY.divY - 2, W, H - LAY.divY + 2); ctx.restore();
+  }
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, bandY); ctx.clip(); ctx.translate(sx, sy);
   const zc = cueEnv();
   if (zc) { const z = 1 + .12 * zc, [fx, fy] = contact(); ctx.translate(fx, fy); ctx.scale(z, z); ctx.translate(-fx, -fy); }
+  if (ce) { ctx.translate(W / 2, cam.fy + cam.dy); ctx.scale(cam.z, cam.z); ctx.translate(-cam.fx, -cam.fy); ctx.drawImage(G.stage || BG, 0, 0, W, H); } // the whole print leans in, sky and all
   if (PRINTS[G.oi].rain) drawRain(LAY.ringY - 20, 1, .8);
   spr(ST.dohyo, 0, LAY.ringY - 30);
+  if (G.clash) drawSkid();
   drawPair();
   for (const f of G.fx) {
     const age = n - f.t0, p = age / f.dur;
@@ -449,8 +515,11 @@ function render() {
   ctx.restore();
 
   // ── bottom band: the field
-  spr(ST.div, 0, LAY.divY - 20);
-  if (sc === 'bout' || sc === 'throw') drawNotes();
+  spr(ST.div, 0, bandY - 20);
+  if (sc === 'bout' || sc === 'throw') { if (ce < 1) { ctx.save(); ctx.beginPath(); ctx.rect(0, bandY, W, H - bandY); ctx.clip(); drawNotes(); ctx.restore(); } }
+  if (sc === 'bout') drawTally(ce, cam);
+  if (ce) drawLetterbox(ce, bandY);
+  if (G.clash) drawVerdict(ce, bandY);
   if (sc === 'throw') drawThrow();
   if (sc === 'bout' && n - G.st < 1.5) drawHakkeyoi();
   if (sc === 'bout' || sc === 'throw' || sc === 'result') drawHUD();
@@ -470,7 +539,12 @@ function drawPair() {
   if (sc === 'title' || sc === 'howto' || sc === 'intro' || sc === 'final') gap *= 1.9;
   if (sc === 'bout') { const t = clamp((n - G.st - .35) / .4); gap *= lerp(1.9, 1, t * t); }
   cx += 12 * (Math.max(0, 1 - (n - G.lastHitT) / .25) - Math.max(0, 1 - (n - G.lastMissT) / .25)); // the shove of each mark
-  const strain = sc === 'bout' ? Math.sin(tq * 29) * 1.4 : 0;
+  const ph = G.ph, C = G.clash, ct = C ? n - C.t0 : 9;
+  const tension = ph && ph.kind === 'input' && ph.len ? ph.tally.length / ph.len : 0;
+  const strain = sc === 'bout' ? Math.sin(tq * 29) * (C && ct < CLASH.impact ? 4 : 1.4 + 2.6 * tension) : 0;
+  if (sc === 'bout' && ph) cx += ph.leanE || 0;
+  if (C && ct >= CLASH.impact) { const u = ct - CLASH.impact; cx += Math.sign(C.delta) * 34 * Math.sin(Math.min(u / .5, 1) * Math.PI) * Math.exp(-u * 2.2); }
+  if (C && ct < CLASH.impact) { const g = clamp((ct - CLASH.lean * .5) / (CLASH.impact - CLASH.lean * .5)); gap *= 1 + .16 * Math.sin(g * Math.PI * .92); } // they draw back… and slam
   let px = cx - gap + strain, ox = cx + gap + strain, py = 0, oy = 0, pr = 0, orr = 0, pa = 1, oa = 1;
   if (sc === 'title' || sc === 'howto') pa = oa = .35;
   if (sc === 'result') {
@@ -485,20 +559,108 @@ function drawPair() {
   fig(SPR.pl[pp], px, LAY.ringY + py, 1, pr, false, pa, 1 + .008 * Math.sin(tq * 2.7));
 }
 
+// the clash camera: fixed on where the step happens (not on the men, so the ground they gain reads)
+function clashCam(ce) {
+  const C = G.clash, t = C ? G.now - C.t0 : 0, push = C ? .06 * clamp((t - CLASH.lean) / (CLASH.settle - CLASH.lean)) : 0;
+  const fx = C ? C.fx + (C.to - C.from) * LAY.travel * .35 * easeOut((t - CLASH.impact) / .6) : W / 2 + G.posE * LAY.travel;
+  const z = 1 + (.36 + push) * ce, m = W / (2 * z); // follow the action to the centre, but never past the print's edge
+  return { fx: clamp(fx, m, W - m), fy: LAY.ringY - 120, z, dy: ce * LAY.expand * .5 };
+}
+const toScreen = (x, y, cam) => [W / 2 + (x - cam.fx) * cam.z, cam.fy + cam.dy + (y - cam.fy) * cam.z];
+// the skid: feet dragged across the clay from where the step began
+function drawSkid() {
+  const C = G.clash, t = G.now - C.t0; if (t < CLASH.impact) return;
+  const a = clamp((CLASH.dur - t) / .5), off = (C.win ? 1 : -1) * LAY.gap * .9; // the loser's feet drag
+  const x0 = W / 2 + C.from * LAY.travel + off - Math.sign(C.delta) * 22, x1 = W / 2 + G.posE * LAY.travel + off, y = LAY.ringY + 2;
+  if (Math.abs(x1 - x0) < 2) return;
+  ctx.save(); ctx.lineCap = 'round';
+  for (let i = 0; i < 3; i++) { ctx.strokeStyle = `rgba(${INK},${(.55 - i * .14) * a})`; ctx.lineWidth = 10 - i * 3; ctx.beginPath(); ctx.moveTo(x0, y + i * 3 - 2); ctx.lineTo(x1, y + i * 3 - 2 + (i - 1)); ctx.stroke(); }
+  ctx.restore();
+}
+// the phrase's tally: one slot per mark, sitting on the clay face. Filled as you play; in the clash they fly up into the pair.
+function drawTally(ce, cam) {
+  const ph = G.ph; if (!ph || !ph.len) return;
+  const C = G.clash, ct = C ? G.now - C.t0 : -1, n = ph.len, sp = 30, y = LAY.tallyY, x0 = W / 2 - (n - 1) * sp / 2;
+  const [tx, ty] = toScreen(W / 2 + G.posE * LAY.travel, LAY.ringY - 120, cam);
+  const fadeIn = clamp((G.now - ph.t0) / .3);
+  if (!C) paperWash(W / 2, y, (n * sp) / 2 + 40, 20, .8 * fadeIn);
+  for (let i = 0; i < n; i++) {
+    const r = ph.tally[i]; let x = x0 + i * sp, yy = y, s = 1, a = fadeIn;
+    if (C) { // gather, then fly into the contact point and vanish on impact
+      const f = clamp((ct - .08 - i * .04) / (CLASH.impact - .12)), e = f * f;
+      if (ct >= CLASH.impact) continue;
+      x = lerp(x, tx, e); yy = lerp(y, ty, e) - Math.sin(f * Math.PI) * 60; s = 1 - .5 * e;
+    }
+    if (!r) { const pi = C ? 1 : backOut((G.now - (ph.builtT || ph.t0) - i * .06) / .22); if (pi > 0) inkRing(x, yy, 9 * pi, 2, .45 * a); continue; }
+    const age = G.now - r.t, pop = 1 + .6 * Math.max(0, 1 - age / .2);
+    if (r.q === 'miss') {
+      ctx.save(); ctx.globalAlpha = a; ctx.strokeStyle = `rgb(${VERMILION.join(',')})`; ctx.lineCap = 'round'; ctx.lineWidth = 5 * s;
+      const d = 9 * s * pop; ctx.beginPath(); ctx.moveTo(x - d, yy - d); ctx.lineTo(x + d, yy + d); ctx.moveTo(x + d, yy - d); ctx.lineTo(x - d, yy + d); ctx.stroke(); ctx.restore();
+    } else blot(ctx, x, yy, (r.q === 'perfect' ? 10 : 7) * s * pop, .9 * a, 0, 1, i + 60);
+  }
+}
+// cinema bars: sumi bands close in at the top and along the band's edge
+function drawLetterbox(ce, bandY) {
+  const h = 34 * ce;
+  ctx.save(); ctx.fillStyle = `rgba(${INK},.96)`;
+  ctx.fillRect(0, 0, W, h);
+  ctx.fillRect(0, bandY - 4, W, 10 * ce + 4);
+  ctx.restore();
+}
+// what the phrase was worth, called over the ring as the step lands
+function drawVerdict(ce, bandY) {
+  const C = G.clash, t = G.now - C.t0, ph = G.ph, y0 = bandY + 54;
+  const pre = clamp((t - .1) / .2) * (t < CLASH.impact ? 1 : 0);
+  const words = { flawless: ['一気', 'in one breath'], push: ['寄り', 'he gives ground'], broken: ['崩れ', 'driven back'] }[C.kind];
+  const red = !C.win, col = red ? `rgb(${VERMILION.join(',')})` : undefined;
+  // before the hit: the tally read out
+  if (pre) label(`${ph.perf + ph.good} landed · ${ph.miss} missed`, W / 2, y0 + 50, 22, { a: pre * ce, mark: false });
+  if (t >= CLASH.impact) {
+    const age = t - CLASH.impact, a = clamp(age * 8) * clamp((CLASH.dur - .2 - t) / .3) * ce, z = 1 + .5 * Math.max(0, 1 - age / .18);
+    ctx.save(); ctx.translate(W / 2, y0); ctx.scale(z, z);
+    ctx.globalAlpha = a; ctx.font = `68px ${CAL}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = red ? `rgb(${VERMILION.join(',')})` : PIG.sumi; ctx.fillText(words[0], 0, 0); ctx.restore();
+    label(words[1], W / 2, y0 + 58, 26, { a, weight: 600, color: col, mark: !red });
+    // the step itself, as ground on the ring
+    const steps = Math.abs(C.delta) / .1;
+    const edge = C.to <= -1 ? 'out of the ring' : C.to >= 1 ? 'he goes over the straw' : C.to <= -.66 ? 'your heel is on the straw' : C.to >= .66 ? 'his heel is on the straw' : '';
+    if (edge) txt(edge, W / 2, y0 + 96, 21, { a: a * (.65 + .35 * Math.sin(G.now * 12)), weight: 600, color: C.to < 0 ? `rgb(${VERMILION.join(',')})` : undefined });
+    else txt(`${C.win ? '▶' : '◀'} ${steps >= 3 ? 'a great step' : steps >= 2 ? 'a step' : 'half a step'} ${C.win ? 'forward' : 'back'}`, W / 2, y0 + 96, 19, { a: a * .85, color: col });
+  }
+  ringTrack(y0 + 134, ce * clamp((t - .1) / .25), C);
+}
+// the ring from above, flattened to a line: your straw, his straw, and where the two of you stand
+function ringTrack(y, a, C) {
+  if (a <= 0) return;
+  const x0 = 70, x1 = W - 70, X = p => lerp(x0, x1, (clamp(p, -1, 1) + 1) / 2), t = G.now - C.t0;
+  ctx.save(); ctx.globalAlpha = a; ctx.lineCap = 'round';
+  ctx.strokeStyle = `rgba(${INK},.35)`; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke();
+  for (const [x, red] of [[x0, true], [x1, false]]) { ctx.fillStyle = red ? `rgb(${VERMILION.join(',')})` : PIG.sumi; ctx.fillRect(x - 3, y - 12, 6, 24); }
+  ctx.fillStyle = PIG.sumi; ctx.fillRect(W / 2 - 1, y - 6, 2, 12);
+  const xf = X(C.from), xn = X(G.posE);
+  if (t >= CLASH.impact && Math.abs(xn - xf) > 1) { // the ground gained or given, brushed between the two
+    ctx.strokeStyle = C.win ? `rgba(${INK},.85)` : `rgba(${VERMILION.join(',')},.9)`; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(xf, y); ctx.lineTo(xn, y); ctx.stroke();
+  }
+  inkRing(xf, y, 7, 2, .4); blot(ctx, xn, y, 9, .95, 0, 1, 77);
+  ctx.restore();
+  txt('you', x0 - 30, y, 16, { a: a * .7 }); txt(OPPd().kanji, x1 + 32, y, 17, { font: CAL, italic: false, a: a * .7 });
+}
+
 function drawHUD() {
   const n = G.now, op = OPPd();
   // the two ends of the ring: yours on the left, his on the right
-  txt('you', LAY.ringL + 34, LAY.ringY + 82, 18, { a: .6 });
-  txt(op.kanji, LAY.ringR - 34, LAY.ringY + 82, 20, { font: CAL, italic: false, a: .65 });
+  txt('you', LAY.ringL + 34, LAY.ringY + 82, 18, { a: .6 * (1 - camEnv()) });
+  txt(op.kanji, LAY.ringR - 34, LAY.ringY + 82, 20, { font: CAL, italic: false, a: .65 * (1 - camEnv()) });
   // his title slip, top right, tabbed in his colour
-  { const cx = W - 44, w = 50, y0 = 22, ks = 30, h = op.kanji.length * ks * 1.04 + 30;
+  const ce = camEnv();
+  { const cx = W - 44, w = 50, y0 = 22 - ce * 260, ks = 30, h = op.kanji.length * ks * 1.04 + 30;
     slip(ctx, cx - w / 2, y0, w, h); ctx.fillStyle = op.look.mawashi; ctx.fillRect(cx - w / 2 + 6, y0 + 6, w - 12, 8);
     ctx.fillStyle = PIG.sumi; ctx.font = `${ks}px ${CAL}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     [...op.kanji].forEach((c, i) => ctx.fillText(c, cx, y0 + 20 + ks * .55 + i * ks * 1.04)); }
   // spirit: three pips at the head of the scroll
-  for (let i = 0; i < 3; i++) { const f = Math.max(0, Math.min(1, G.spirit / (100 / 3) - i)); blot(ctx, W / 2 + (i - 1) * 22, 32, 2.5 + 4.5 * f, .25 + .67 * f, 0, 1, i + 30); }
+  if (ce < .05) for (let i = 0; i < 3; i++) { const f = Math.max(0, Math.min(1, G.spirit / (100 / 3) - i)); blot(ctx, W / 2 + (i - 1) * 22, 32, 2.5 + 4.5 * f, .25 + .67 * f, 0, 1, i + 30); }
   // the unbroken chain of marks
-  if (G.combo >= 3 && G.scene === 'bout') { txt(String(G.combo), 30, 34, 30, { align: 'left', font: SC, italic: false, weight: 600, a: .8 }); txt('unbroken', 30, 60, 15, { align: 'left', a: .6 }); }
+  if (G.combo >= 3 && G.scene === 'bout' && !ce) { txt(String(G.combo), 30, 34, 30, { align: 'left', font: SC, italic: false, weight: 600, a: .8 }); txt('unbroken', 30, 60, 15, { align: 'left', a: .6 }); }
   // first-time instruction
   if (G.hint && n - G.hint.t < 2.4) { const a = Math.min(1, (n - G.hint.t) * 6) * Math.min(1, (2.4 - (n - G.hint.t)) * 3); label(G.hint.text, W / 2, LAY.hintY, 19, { a, lift: -6 * (1 - Math.min(1, (n - G.hint.t) * 6)) }); }
   // one word, rising off whoever it happened to
@@ -722,7 +884,7 @@ function drawTitle() {
 function drawHowto() {
   ctx.fillStyle = 'rgba(243,237,223,.88)'; ctx.fillRect(0, 0, W, H);
   vtxt('心得', W - 56, 60, 46, .9);
-  txt('The ring above is the score. The marks below are the bout.', 36, 70, 20, { align: 'left', a: .85 });
+  txt('Play a phrase of marks below; then watch it land above.', 36, 70, 20, { align: 'left', a: .85 });
   const L = [
     ['Ring', 'Tap as the closing ring meets the mark.'],
     ['Needle', 'Tap as the needle crosses the black.'],
@@ -732,7 +894,7 @@ function drawHowto() {
   ];
   let y = 130;
   for (const [h, d] of L) { txt(h, 36, y, 25, { align: 'left', italic: false, weight: 600, mark: true }); y += 28; y = wrap(d, 36, y, W - 90, 20) + 34; }
-  y = wrap('Every mark you land drives him back; every one you miss, he drives you. Land enough and the red seal appears: tap it to throw him.', 36, y + 4, W - 80, 20);
+  y = wrap('A clean phrase drives him a step back across the ring. Miss even one mark and he drives you back hard. Land enough and the red seal appears: tap it to throw him.', 36, y + 4, W - 80, 20);
   txt('tap to begin', W / 2, H - 50, 24, { a: .55 + .35 * Math.sin(G.now * 2.5) });
 }
 function wrap(s, x, y, maxW, size) {
