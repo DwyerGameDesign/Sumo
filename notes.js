@@ -97,7 +97,8 @@ function placeMark(n, others) {
 
 // ── phrases: 4–8 marks, numbered so you know the order, spaced so one finger can play every one
 function buildPhrase() {
-  const op = OPPd(), c = op.chart, d = c.d || 0, n = Math.round(rnd(c.n[0], c.n[1] + .49));
+  const op = OPPd(), c = op.chart, d = c.d || 0, [lo, hi] = phraseLen(G.run, op), n = Math.round(rnd(lo, hi + .49));
+  const sp = markSpeed(G.run, op), gap = .8 / sp, life = Math.max(.72, 1.5 / sp); // his pace, as your eye slows it
   const react = lerp(.32, .22, d), built = [];
   let T = G.now, prev = null, feints = 0;
   for (let i = 0; i < n; i++) {
@@ -105,11 +106,11 @@ function buildPhrase() {
     for (let k = 0; k < 6 && type === 'feint' && (i === 0 || feints || i === n - 1); k++) type = pickW(c.mix);
     if (type === 'feint' && (i === 0 || feints || i === n - 1)) type = Object.keys(c.mix).find(m => m !== 'feint') || 'ring';
     if (type === 'feint') feints++;
-    const m = Object.assign(makeMark(type, d, c.life), { num: i + 1 });
+    const m = Object.assign(makeMark(type, d, life), { num: i + 1 });
     if (!prev) m.tHit = G.now + m.lead;
     else {
       const r = LONG[prev.type] && LONG[type] ? Math.max(react, .45) : react;
-      m.tHit = prev.tHit + prev.busy + Math.max(c.gap, r); // travel added once we know where it sits
+      m.tHit = prev.tHit + prev.busy + Math.max(gap, r); // travel added once we know where it sits
     }
     placeMark(m, built);
     if (prev) { const [ex, ey] = endPt(prev), tr = Math.hypot(m.x - ex, m.y - ey) / 1100; m.tHit += tr; }
@@ -119,7 +120,7 @@ function buildPhrase() {
   for (const m of built) N.queue.push(Object.assign(m, { at: m.tHit - m.lead }));
   N.queue.sort((a, b) => a.at - b.at);
   if (DEBUG) phraseCheck(built);
-  G.ph.len = n; G.ph.built = true; G.ph.builtT = G.now; SFX.clack();
+  G.ph.len = n; G.ph.spare = spareFor(G.run, op, n); G.ph.built = true; G.ph.builtT = G.now; SFX.clack();
 }
 // dev check: no two marks may need your finger at the same time
 function phraseCheck(list) {

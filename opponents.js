@@ -69,13 +69,17 @@ function genOpponent(runSeed, bout, used = new Set()) {
   for (let i = 0, n = 1 + Math.floor(R() * 3); i < n; i++) mist.push([rr(.2, .75), rr(.14, .45), rr(.45, .7), rr(15, 22)]);
   const print = Object.assign({}, sky, { mist, series: '第' + kanjiNum(bout + 1) + '番', seed: (runSeed + bout * 31) % 997 });
 
-  // how hard he comes: a curve that keeps climbing but never runs away
+  // how hard he comes: five levers, each climbing steadily up the banzuke. None of them levels off for long,
+  // so a scroll ends when he has outgrown what you've built (see progress.js for what answers each one).
+  //   marks per phrase · how many he lets you miss · how fast they come · his weight (resists your push) · his power (drives you back)
   const d = 1 - Math.exp(-bout / 9), j = () => rr(-.06, .06);
   const L = (a, b) => lerp(a, b, d);
-  const weight = L(1, 1.4) * (1 + j());
+  const nMid = Math.min(9.5, 4 + .3 * bout);
+  const weight = (1 + .05 * bout) * (1 + j());
+  const power = (1 + .05 * bout) * (1 + j());
   const chart = {
-    n: [Math.round(L(4, 6)), Math.round(L(5, 8))], gap: L(.78, .45) * (1 + j()), life: L(1.5, 1.0) * (1 + j() * .5),
-    throwSpd: L(1.5, 2.4) * (1 + j()), dmg: L(.05, .09), d,
+    n: [Math.round(nMid - .5), Math.round(nMid + .5)], need: Math.min(1, .65 + .03 * bout), spd: Math.min(2, 1 + .04 * bout) * (1 + j() * .5),
+    throwSpd: L(1.5, 2.4) * (1 + j()), d,
   };
 
   // his marks: what this bout teaches, plus some of what came before
@@ -91,5 +95,5 @@ function genOpponent(runSeed, bout, used = new Set()) {
   if (mechs.every(m => m === 'feint')) mechs.unshift('ring');
   chart.mix = {}; for (const m of mechs) chart.mix[m] = MECH_W[m] * (newMechs.includes(m) ? 1.6 : 1);
 
-  return { name, kanji, line, look, print, chart, mechs, newMechs, weight, seal: null, bout };
+  return { name, kanji, line, look, print, chart, mechs, newMechs, weight, power, seal: null, bout };
 }

@@ -346,13 +346,14 @@ function startClash() {
   const ph = G.ph, op = OPPd(), c = op.chart, T = ph.tally, esc = stakes(G.clashN || 0); G.clashN = (G.clashN || 0) + 1;
   const perf = T.filter(t => t.q === 'perfect').length, good = T.filter(t => t.q === 'good').length, miss = T.length - perf - good;
   let delta, kind;
-  const R = G.run, wt = op.weight * (1 - .06 * R.mods.hips); // your mass against his weight
-  if (!miss) {
+  // within what he allows: your strength against his weight. Past it: his power against your body.
+  const R = G.run, over = miss - (ph.spare || 0), acc = (perf + .6 * good) / Math.max(1, T.length);
+  if (over <= 0) {
     const flawless = perf === T.length;
-    delta = (.1 + .045 * perf + .025 * good) * (flawless ? 1.25 : 1) / wt * R.mass;
+    delta = (.18 + .16 * acc) * (flawless ? 1.25 : 1) * leverage(R, op);
     kind = flawless ? 'flawless' : 'push';
   } else {
-    delta = -Math.max(.22, .24 + c.dmg * 2.4 + .08 * (miss - 1) - .015 * (perf + good)) / Math.sqrt(R.mass);
+    delta = -Math.max(.2, .3 + .08 * (over - 1) - .015 * (perf + good)) / footing(R, op);
     if (R.mods.heels && !G.bout.heels) { G.bout.heels = true; delta *= .5; }
     kind = 'broken';
   }
@@ -493,7 +494,7 @@ function finishThrow(q, word) {
   TH.phase = 'done'; TH.t = 0; TH.q = q; TH.word = word; G.spirit = mods.ember; G.hint = null;
   const [cx, cy] = contact();
   if (q >= .5) {
-    G.pos += (.3 + q * .85) * MT.pow + mods.throwPow; G.lastMove = 'throw'; G.lastHitT = G.now; if (q >= 1) G.bout.perfect++;
+    G.pos += ((.3 + q * .85) * MT.pow + mods.throwPow) * leverage(G.run, OPPd()); G.lastMove = 'throw'; G.lastHitT = G.now; if (q >= 1) G.bout.perfect++;
     pop(word === 'perfect' ? MT.word : 'thrown', 'opp', true); SFX.drum(1.4); SFX.whoosh(); G.shake = 16; buzz(80);
     addFx({ type: 'slash', x: cx, y: cy - 20, rot: .5, sc: .8, dur: 1 });
   } else { G.pos -= .1; G.lastBy = 'slip'; G.lastMissT = G.now; G.combo = 0; pop(word === 'hesitated' ? 'too slow' : 'slipped', 'pl'); SFX.thud(); }
@@ -701,6 +702,9 @@ function drawTally(ce, cam) {
     ctx.globalAlpha = fadeIn * clamp(age * 6); ctx.font = `600 ${hot ? 24 : 21}px ${SC}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.fillStyle = hot ? `rgb(${VERMILION.join(',')})` : PIG.sumi; ctx.fillText('×' + +esc.toFixed(2), 0, 0); ctx.restore();
   }
+  const spare = ph.spare || 0, missed = ph.tally.filter(t => t.q === 'miss').length;
+  if (!C && spare) { const left = Math.max(0, spare - missed); txt(left ? `${left} to spare` : 'none to spare', x0 - 26, y + 1, 17, { align: 'right', a: fadeIn * (left ? .7 : .9), color: left ? undefined : `rgb(${VERMILION.join(',')})` }); }
+  let missN = 0;
   for (let i = 0; i < n; i++) {
     const r = ph.tally[i]; let x = x0 + i * sp, yy = y, s = 1, a = fadeIn;
     if (C) { // gather, then fly into the contact point and vanish on impact
@@ -710,8 +714,9 @@ function drawTally(ce, cam) {
     }
     if (!r) { const pi = C ? 1 : backOut((G.now - (ph.builtT || ph.t0) - i * .06) / .22); if (pi > 0) inkRing(x, yy, 9 * pi, 2, .45 * a); continue; }
     const age = G.now - r.t, pop = 1 + .6 * Math.max(0, 1 - age / .2);
-    if (r.q === 'miss') {
-      ctx.save(); ctx.globalAlpha = a; ctx.strokeStyle = `rgb(${VERMILION.join(',')})`; ctx.lineCap = 'round'; ctx.lineWidth = 5 * s;
+    if (r.q === 'miss') { // a miss he lets go is struck in ink; past that, in red
+      const spared = missN++ < spare;
+      ctx.save(); ctx.globalAlpha = a * (spared ? .55 : 1); ctx.strokeStyle = spared ? `rgb(${INK})` : `rgb(${VERMILION.join(',')})`; ctx.lineCap = 'round'; ctx.lineWidth = 5 * s;
       const d = 9 * s * pop; ctx.beginPath(); ctx.moveTo(x - d, yy - d); ctx.lineTo(x + d, yy + d); ctx.moveTo(x + d, yy - d); ctx.lineTo(x - d, yy + d); ctx.stroke(); ctx.restore();
     } else blot(ctx, x, yy, (r.q === 'perfect' ? 10 : 7) * s * pop, .9 * a, 0, 1, i + 60);
   }
@@ -731,7 +736,7 @@ function drawVerdict(ce, bandY) {
   const words = { flawless: ['一気', 'in one breath'], push: ['寄り', 'he gives ground'], broken: ['崩れ', 'driven back'] }[C.kind];
   const red = !C.win, col = red ? `rgb(${VERMILION.join(',')})` : undefined;
   // before the hit: the tally read out
-  if (pre) label(`${ph.perf + ph.good} landed · ${ph.miss} missed${C.esc > 1 ? ' · ×' + +C.esc.toFixed(2) : ''}`, W / 2, y0 + 50, 22, { a: pre * ce, mark: false });
+  if (pre) label(`${ph.perf + ph.good} landed · ${ph.miss} missed${ph.miss && C.win ? ' (shrugged off)' : ''}${C.esc > 1 ? ' · ×' + +C.esc.toFixed(2) : ''}`, W / 2, y0 + 50, 22, { a: pre * ce, mark: false });
   if (t >= CLASH.impact) {
     const age = t - CLASH.impact, a = clamp(age * 8) * clamp((CLASH.dur - .2 - t) / .3) * ce, z = 1 + .5 * Math.max(0, 1 - age / .18);
     ctx.save(); ctx.translate(W / 2, y0); ctx.scale(z, z);
@@ -956,8 +961,9 @@ function drawIntro() {
     slip(ctx, 30, y0 - 10, W - 60, Math.min(206, H - 52 - y0));
     ctx.restore();
     txt(`bout ${G.run.bout + 1}`, 52, y0 + 16, 20, { align: 'left', a: pa * .8, mark: true });
-    const pips = (lab, v, x) => { txt(lab, x, y0 + 16, 22, { font: CAL, italic: false, a: pa * .75 }); for (let i = 0; i < 3; i++) blot(ctx, x + 24 + i * 14, y0 + 17, i < v ? 5 : 3, (i < v ? .85 : .25) * pa, 0, 1, i + v * 3); };
-    pips('力', clamp(Math.round((op.weight - 1) / .15) + 1, 1, 3), W - 200); pips('速', clamp(Math.round((.8 - op.chart.gap) / .13) + 1, 1, 3), W - 108);
+    // how he measures up against you: 重 his weight vs your strength, 力 his power vs your body, 速 his pace vs your eye
+    const pips = (lab, r, x) => { const v = clamp(Math.round((r - .85) / .2) + 1, 1, 5); txt(lab, x, y0 + 16, 22, { font: CAL, italic: false, a: pa * .75 }); for (let i = 0; i < 5; i++) blot(ctx, x + 22 + i * 12, y0 + 17, i < v ? 4.5 : 2.6, (i < v ? (v >= 4 ? .95 : .8) : .25) * pa, 0, 1, i + v * 5); };
+    const R = G.run; pips('重', 1 / leverage(R, op), W - 318); pips('力', 1 / footing(R, op), W - 218); pips('速', markSpeed(R, op), W - 118);
   }
   const na = easeOut((n - 1.0) / .3);
   if (na) txt(op.name, lerp(10, 52, na), y0 + 58, 62, { align: 'left', a: na, italic: false, font: SC, weight: 600 });
@@ -973,6 +979,9 @@ function drawGate(n) {
   slip(ctx, 22, y, W - 44, H - 22 - y);
   ctx.fillStyle = op.look.mawashi; ctx.fillRect(28, y + 6, W - 56, 6);
   txt(op.name, 44, y + 40, 30, { align: 'left', italic: false, font: SC, weight: 600 });
+  // what his phrases will ask of you
+  const [lo, hi] = phraseLen(G.run, op), s0 = spareFor(G.run, op, lo), s1 = spareFor(G.run, op, hi);
+  txt(`phrases of ${lo === hi ? lo : lo + '–' + hi} · ${s1 ? `${s0 === s1 ? s1 : s0 + '–' + s1} may be missed` : 'every mark must land'}`, W - 44, y + 70, 17, { align: 'right', a: .7 });
   if (!g) return;
   // one pip per mark: filled as you play it
   for (let i = 0; i < g.list.length; i++) { const x = W - 50 - (g.list.length - 1 - i) * 24; if (i < g.i) blot(ctx, x, y + 40, 8, .9, 0, 1, i + 90); else inkRing(x, y + 40, 7, 2.5, i === g.i ? .8 : .35); }
@@ -983,7 +992,7 @@ function drawGate(n) {
     ctx.fillStyle = PIG.cream; ctx.font = `20px ${CAL}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('新', 57, y + 80);
     txt(MECH_NAME[m], 80, y + 79, 24, { align: 'left', weight: 600 });
   }
-  if (g.miss && G.now - g.miss < .6) txt('again', W - 60, y + 79, 22, { align: 'right', weight: 600, a: 1 - (G.now - g.miss) / .6, color: `rgb(${VERMILION.join(',')})` });
+  if (g.miss && G.now - g.miss < .6) txt('again', W - 60, y + 96, 22, { align: 'right', weight: 600, a: 1 - (G.now - g.miss) / .6, color: `rgb(${VERMILION.join(',')})` });
   ctx.save(); ctx.beginPath(); ctx.rect(22, y + 50, W - 44, H - 72 - y); ctx.clip(); drawNotes(); ctx.restore();
   if (g.doneT) label('hakkeyoi!', W / 2, (G.gateField.y0 + G.gateField.y1) / 2, 40, { a: clamp((G.now - g.doneT) * 5), weight: 600 });
 }
@@ -1039,10 +1048,10 @@ function drawHowto() {
   txt('Play a phrase of marks below; then watch it land above.', 36, 70, 20, { align: 'left', a: .85 });
   let y = 130;
   y = wrap('Before each bout, play each of his marks once on the practice tray. Get one wrong and it comes back. New marks are stamped 新.', 36, y, W - 80, 20) + 34;
-  y = wrap('A clean phrase drives him a step back across the ring. Miss even one mark and he drives you back hard. Every clash pushes harder than the last. Land enough and the red seal appears: tap it, then tap as the needle crosses the black to throw him.', 36, y, W - 80, 20) + 34;
+  y = wrap('A clean phrase drives him a step back across the ring. Miss more marks than he allows and he drives you back hard. Every clash pushes harder than the last. Land enough and the red seal appears: tap it, then tap as the needle crosses the black to throw him.', 36, y, W - 80, 20) + 34;
   y = wrap('Every opponent is new. Lose once and the scroll ends: your rank is how many bouts you won.', 36, y, W - 80, 20) + 34;
-  y = wrap('You begin each scroll light. Every win pays kenshō envelopes (賞) and sets the chanko table: eat one dish, keep it all scroll. Feasts make you heavier, and heavier pushes harder.', 36, y, W - 80, 20) + 34;
-  wrap('Envelopes are kept when you lose. Spend them in the stable on a bigger frame, new throws and new belts.', 36, y, W - 80, 20);
+  y = wrap('You begin each scroll light. Every win pays kenshō envelopes (賞) and sets the chanko table: eat one dish, keep it all scroll. Feasts make you heavier and harder to drive back; other dishes make you stronger, sharper-eyed, surer-footed.', 36, y, W - 80, 20) + 34;
+  wrap('Envelopes are kept when you lose. Spend them in the stable on a bigger frame, training, new throws and new belts. Each man is heavier, stronger and quicker than the last.', 36, y, W - 80, 20);
   txt('tap to begin', W / 2, H - 50, 24, { a: .55 + .35 * Math.sin(G.now * 2.5) });
 }
 function wrap(s, x, y, maxW, size) {
@@ -1113,11 +1122,11 @@ function drawStable() {
   ctx.fillStyle = mw.color; ctx.fillRect(W / 2 - 90, 150, 180, 4);
   // tabs
   TABS.forEach(([name, kj], i) => {
-    const cx = W / 2 + (i - 1) * 160, on = T.tab === i, y = 190;
+    const cx = W / 2 + (i - (TABS.length - 1) / 2) * 125, on = T.tab === i, y = 190;
     txt(kj, cx - 38, y, 26, { font: CAL, italic: false, a: on ? 1 : .45 });
     txt(name, cx - 18, y, 22, { align: 'left', a: on ? 1 : .5, weight: 600 });
     if (on) { ctx.fillStyle = `rgb(${VERMILION.join(',')})`; ctx.fillRect(cx - 52, y + 18, 104, 4); }
-    btn(cx - 75, y - 24, cx + 75, y + 26, () => { if (T.tab !== i) { T.tab = i; T.msg = null; SFX.clack(); } });
+    btn(cx - 60, y - 24, cx + 60, y + 26, () => { if (T.tab !== i) { T.tab = i; T.msg = null; SFX.clack(); } });
   });
   // rows
   const ids = TABS[T.tab][2], y0 = 228, rh = Math.min(92, (H - 120 - y0) / ids.length - 8);
@@ -1169,8 +1178,13 @@ function drawChanko() {
   ctx.restore();
   txt(`${mNow.toFixed(2)} · ${MASS_WORDS[massTier(mNow)]}`, X0, ty + 26, 17, { align: 'left', a: .75 });
   if (R.tawara) txt(`俵 ×${R.tawara}`, X1, ty + 26, 17, { align: 'right', a: .75, font: CAL, italic: false });
+  const M = R.mods, bits = [`strength ×${M.str.toFixed(2)}`];
+  if (M.slow < 1) bits.push(`marks ${Math.round((1 - M.slow) * 100)}% slower`);
+  if (M.slack) bits.push(`${M.slack} shrugged off`);
+  if (M.clinch) bits.push(`phrases −${M.clinch}`);
+  txt(bits.join(' · '), X0, ty + 48, 17, { align: 'left', a: .75 });
   // the dishes
-  const y0 = 200, rh = Math.min(118, (H - 150 - y0) / C.list.length - 12);
+  const y0 = 214, rh = Math.min(118, (H - 150 - y0) / C.list.length - 12);
   C.list.forEach((id, i) => {
     const B = BOONS[id], y = y0 + i * (rh + 12), picked = C.picked === i, other = C.picked != null && !picked, shown = (R.boons[id] || 0) + (picked ? 0 : 1);
     const inA = C.rollT ? clamp((G.now - C.rollT - i * .06) / .25) : clamp((n - .1 - i * .08) / .25);
