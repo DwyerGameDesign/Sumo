@@ -303,7 +303,7 @@ function gateResult(q, n) {
   if (g.i >= g.list.length) { g.doneT = G.now; SFX.drum(1.1); }
   else g.next = G.now + .5;
 }
-function startBout() { N.demo = false; G.gate = null; G.scene = 'bout'; G.spirit = G.run.mods.spiritStart; G.st = G.now; G.clash = null; G.ph = null; G.clashN = 0; notesReset(1.5); SFX.clack(); SFX.drum(1.1); }
+function startBout() { if (OPPd().wall) teach('strict', 'against him, only perfect strokes count'); N.demo = false; G.gate = null; G.scene = 'bout'; G.spirit = G.run.mods.spiritStart; G.st = G.now; G.clash = null; G.ph = null; G.clashN = 0; notesReset(1.5); SFX.clack(); SFX.drum(1.1); }
 
 // meter cue: a short beat before the throw meter runs. The bar paints on, the needle waits and quivers,
 // the world slows and the view leans in on the two of them; then the needle goes. Counted in real time.
@@ -348,7 +348,7 @@ function startClash() {
   const perf = T.filter(t => t.q === 'perfect').length, good = T.filter(t => t.q === 'good').length, miss = T.length - perf - good;
   let delta, kind;
   // within what he allows: your strength against his weight. Past it: his power against your body.
-  const R = G.run, over = miss - (ph.spare || 0), acc = (perf + .6 * good) / Math.max(1, T.length);
+  const R = G.run, bad = miss + good * goodCost(R, op), over = bad - (ph.spare || 0), acc = (perf + .6 * good) / Math.max(1, T.length);
   if (over <= 0) {
     const flawless = perf === T.length;
     delta = (.18 + .16 * acc) * (flawless ? 1.25 : 1) * leverage(R, op);
@@ -705,11 +705,12 @@ function drawTally(ce, cam) {
     ctx.globalAlpha = fadeIn * clamp(age * 6); ctx.font = `600 ${hot ? 32 : 27}px ${SC}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.fillStyle = hot ? `rgb(${VERMILION.join(',')})` : PIG.sumi; ctx.fillText('×' + +esc.toFixed(2), 0, 0); ctx.restore();
   }
-  const spare = ph.spare || 0, missed = ph.tally.filter(t => t.q === 'miss').length;
-  if (!C && spare) { // the misses he'll let go, as faint strokes waiting beside the tally
-    const left = Math.max(0, spare - missed);
-    ctx.save(); ctx.globalAlpha = fadeIn * .3; ctx.strokeStyle = `rgb(${INK})`; ctx.lineCap = 'round'; ctx.lineWidth = 4;
-    for (let i = 0; i < left; i++) { const x = x0 - 34 - i * 24, d = 7; ctx.beginPath(); ctx.moveTo(x - d, y - d); ctx.lineTo(x + d, y + d); ctx.moveTo(x + d, y - d); ctx.lineTo(x - d, y + d); ctx.stroke(); }
+  const spare = ph.spare || 0, gc = goodCost(G.run, OPPd());
+  const bad = ph.tally.reduce((s, t) => s + (t.q === 'miss' ? 1 : t.q === 'good' ? gc : 0), 0);
+  if (!C && spare) { // the misses he'll let go, as faint strokes waiting beside the tally; a good he's strict about eats part of one
+    const left = Math.max(0, spare - bad);
+    ctx.save(); ctx.strokeStyle = `rgb(${INK})`; ctx.lineCap = 'round'; ctx.lineWidth = 4;
+    for (let i = 0; i < Math.ceil(left - 1e-6); i++) { const x = x0 - 34 - i * 24, d = 7; ctx.globalAlpha = fadeIn * .3 * Math.min(1, left - i); ctx.beginPath(); ctx.moveTo(x - d, y - d); ctx.lineTo(x + d, y + d); ctx.moveTo(x + d, y - d); ctx.lineTo(x - d, y + d); ctx.stroke(); }
     ctx.restore();
   }
   let missN = 0;
@@ -726,7 +727,13 @@ function drawTally(ce, cam) {
       const spared = missN++ < spare;
       ctx.save(); ctx.globalAlpha = a * (spared ? .55 : 1); ctx.strokeStyle = spared ? `rgb(${INK})` : `rgb(${VERMILION.join(',')})`; ctx.lineCap = 'round'; ctx.lineWidth = 5 * s;
       const d = 9 * s * pop; ctx.beginPath(); ctx.moveTo(x - d, yy - d); ctx.lineTo(x + d, yy + d); ctx.moveTo(x + d, yy - d); ctx.lineTo(x - d, yy + d); ctx.stroke(); ctx.restore();
-    } else blot(ctx, x, yy, (r.q === 'perfect' ? 10 : 7) * s * pop, .9 * a, 0, 1, i + 60);
+    } else {
+      blot(ctx, x, yy, (r.q === 'perfect' ? 10 : 7) * s * pop, .9 * a, 0, 1, i + 60);
+      if (r.q === 'good' && gc > .05) { // he counts it against you: a thin red cut through the blot
+        ctx.save(); ctx.globalAlpha = a * Math.min(1, .35 + gc * .65); ctx.strokeStyle = `rgb(${VERMILION.join(',')})`; ctx.lineCap = 'round'; ctx.lineWidth = 3 * s;
+        const d = 10 * s * pop; ctx.beginPath(); ctx.moveTo(x - d, yy + d * .6); ctx.lineTo(x + d, yy - d * .6); ctx.stroke(); ctx.restore();
+      }
+    }
   }
 }
 // cinema bars: sumi bands close in at the top and along the band's edge
@@ -966,6 +973,13 @@ function drawIntro() {
   if (na) txt(op.name, lerp(10, 52, na), y0 + 58, 62, { align: 'left', a: na, italic: false, font: SC, weight: 600 });
   if (pa) { ctx.fillStyle = op.look.mawashi; ctx.globalAlpha = .9 * na; ctx.fillRect(52, y0 + 84, 150 * clamp((n - 1.15) / .25), 5); ctx.globalAlpha = 1; } // his colour, as a printed rule
   const ea = easeOut((n - 1.3) / .3); if (ea) txt(op.line, 52, y0 + 112, FS.s, { align: 'left', a: ea * .9 });
+  if (op.wall && ea) { // a wall: his seal, stamped in red, and what he wants
+    const sx = W - 92, sy = y0 + 58, z = 1 + .8 * Math.max(0, 1 - (n - 1.3) / .2);
+    ctx.save(); ctx.globalAlpha = ea; ctx.translate(sx, sy); ctx.scale(z, z); ctx.rotate(-.06);
+    ctx.fillStyle = `rgb(${VERMILION.join(',')})`; ctx.fillRect(-30, -30, 60, 60);
+    ctx.fillStyle = PIG.cream; ctx.font = `40px ${CAL}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('正', 0, 2); ctx.restore();
+    txt('he takes only clean strokes', 52, y0 + 150, FS.s, { align: 'left', a: ea, weight: 600, color: `rgb(${VERMILION.join(',')})` });
+  }
   if (G.gate || n > GATE_T) drawGate(n);
 }
 // the practice tray: his marks, one at a time. New ones are tagged 新 with their name.
@@ -978,7 +992,10 @@ function drawGate(n) {
   txt(op.name, 44, y + 40, 30, { align: 'left', italic: false, font: SC, weight: 600 });
   // how he measures up against you: 重 his weight vs your strength, 力 his power vs your body, 速 his pace vs your eye
   const pips = (lab, r, x) => { const v = clamp(Math.round((r - .85) / .2) + 1, 1, 5); txt(lab, x, y + 80, 26, { font: CAL, italic: false, a: .85 }); for (let i = 0; i < 5; i++) blot(ctx, x + 24 + i * 12, y + 81, i < v ? 4.5 : 2.6, i < v ? (v >= 4 ? .95 : .8) : .25, 0, 1, i + v * 5); };
-  const R = G.run; pips('重', 1 / leverage(R, op), W - 300); pips('力', 1 / footing(R, op), W - 208); pips('速', markSpeed(R, op), W - 116);
+  const R = G.run; pips('重', 1 / leverage(R, op), W - 392); pips('力', 1 / footing(R, op), W - 300); pips('速', markSpeed(R, op), W - 208);
+  { const gc = goodCost(R, op), v = gc < .05 ? 0 : clamp(Math.ceil(gc * 5), 1, 5), x = W - 116; // 正: how much a good stroke costs you against him
+    txt('正', x, y + 80, 26, { font: CAL, italic: false, a: .85, color: op.wall ? `rgb(${VERMILION.join(',')})` : undefined });
+    for (let i = 0; i < 5; i++) blot(ctx, x + 24 + i * 12, y + 81, i < v ? 4.5 : 2.6, i < v ? (v >= 4 ? .95 : .8) : .25, 0, 1, i + v * 5 + 40); }
   if (!g) return;
   // one pip per mark: filled as you play it
   for (let i = 0; i < g.list.length; i++) { const x = W - 50 - (g.list.length - 1 - i) * 24; if (i < g.i) blot(ctx, x, y + 40, 8, .9, 0, 1, i + 90); else inkRing(x, y + 40, 7, 2.5, i === g.i ? .8 : .35); }

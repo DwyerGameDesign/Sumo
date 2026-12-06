@@ -56,11 +56,12 @@ const UPGRADES = {
   eye: { name: 'Watching the elders', kanji: '見', costs: [25, 55, 100, 160], text: lv => `his marks ${6 * (lv + 1)}% slower` },
   tech: { name: 'Suriashi', kanji: '摺', costs: [60, 140], text: lv => `shrug off ${lv + 1} more ${lv ? 'misses' : 'miss'} a phrase` },
   clinch: { name: 'Close grip', kanji: '組', costs: [70, 160], text: lv => `his phrases ${lv + 1} shorter` },
+  form: { name: 'Kata drills', kanji: '型', costs: [40, 90, 160], text: lv => `a good stroke weighs ${Math.round(100 * Math.pow(.8, lv + 1))}% of a miss` },
   throw: { name: 'Throwing drills', kanji: '投', costs: [25, 60, 110], text: lv => `throw zone +15%, more power` },
   table: { name: 'Bigger table', kanji: '卓', costs: [80], text: () => `four dishes, not three` },
   reroll: { name: 'Second pot', kanji: '鍋', costs: [50], text: () => `one reroll per scroll` },
 };
-const TABS = [['body', '体', ['start', 'cap', 'table', 'reroll']], ['train', '稽', ['str', 'eye', 'tech', 'clinch']], ['throw', '投', ['throw', ...METER_IDS]], ['mawashi', '廻', MAWASHI_IDS]];
+const TABS = [['body', '体', ['start', 'cap', 'table', 'reroll']], ['train', '稽', ['form', 'str', 'eye', 'tech', 'clinch']], ['throw', '投', ['throw', ...METER_IDS]], ['mawashi', '廻', MAWASHI_IDS]];
 
 // ───────────────────────────────── boons: one dish per win, kept until the scroll ends
 const BOONS = {
@@ -81,6 +82,7 @@ const BOONS = {
   clinch: { name: 'Close quarters', kanji: '組', max: 1, text: 'his phrases one shorter', apply: r => { r.mods.clinch += 1; } },
   ember: { name: 'Ember', kanji: '燠', max: 1, text: 'keep some spirit after a throw', apply: r => { r.mods.ember = 34; } },
   fury: { name: 'Fury', kanji: '怒', max: 2, text: 'spirit +20%', apply: r => { r.mods.spiritK *= 1.2; } },
+  clean: { name: 'Clean lines', kanji: '正', max: 2, text: 'good strokes weigh 15% less', apply: r => { r.mods.form *= .85; } },
 };
 const BOON_IDS = Object.keys(BOONS);
 
@@ -89,7 +91,7 @@ function baseMods() {
   const t = lvl('throw');
   return { winK: 1, spiritK: 1, perfSpiritK: 1, missSpirit: 6, envK: 1, forgive: 0, blackK: 1 + .15 * t, throwPow: .06 * t,
     sweeps: 0, needleK: 1, spiritStart: 0, heels: false, palms: 0, momentum: false, coldRead: false, hips: 0, ember: 0,
-    str: 1 + .1 * lvl('str'), slow: 1 - .06 * lvl('eye'), slack: lvl('tech'), clinch: lvl('clinch') };
+    str: 1 + .1 * lvl('str'), slow: 1 - .06 * lvl('eye'), slack: lvl('tech'), clinch: lvl('clinch'), form: Math.pow(.8, lvl('form')) };
 }
 
 // ───────────────────────────────── the matchup: his five levers against what you answer each with
@@ -98,10 +100,12 @@ function baseMods() {
 //   how fast they come     ← your eye (slower marks)
 //   his weight             ← your strength (push and throw him further)
 //   his power              ← your body (driven back less)
+//   how clean he wants it  ← your form (a good stroke weighs less against his spare)
 const leverage = (r, op) => r.mods.str / (op.weight * (1 - .06 * r.mods.hips)); // >1: he moves easily
 const footing = (r, op) => r.mass / (op.power || 1);                                   // >1: you hardly move
 const phraseLen = (r, op) => op.chart.n.map(n => Math.max(3, n - r.mods.clinch));
 const spareFor = (r, op, n) => Math.max(0, Math.floor(n * (1 - op.chart.need) + 1e-6)) + r.mods.slack; // misses a phrase can take and still push
+const goodCost = (r, op) => (op.chart.strict || 0) * r.mods.form; // what one good stroke eats of his spare
 const markSpeed = (r, op) => (op.chart.spd || 1) * r.mods.slow;
 function newRunState() {
   const r = { mass: startMass(), boons: {}, tawara: 0, rerolled: false, envRun: 0, mods: baseMods(),
@@ -123,7 +127,7 @@ function chankoChoices(r) {
 
 // envelopes for a win: more the further up the banzuke, more for a clean bout
 function envelopesFor(r, boutIdx, bout) {
-  const base = 3 + boutIdx + (bout.miss === 0 ? 3 : 0) + Math.floor(bout.perfect / 5);
+  const base = 3 + boutIdx + (bout.miss === 0 ? 3 : 0) + Math.floor(bout.perfect / 5) + (boutIdx % 3 === 2 ? 5 : 0); // a wall pays extra
   return Math.round(base * r.mods.envK);
 }
 
@@ -147,4 +151,4 @@ function shopAct(id) {
   saveMeta(); return 'buy';
 }
 
-const PROG_KANJI = '押見摺組稽緩賞部屋鍋塩鉄俵静息雷勢眼読腰燠怒振環引双柿藍紅墨金白朝骨投卓体廻';
+const PROG_KANJI = '型正押見摺組稽緩賞部屋鍋塩鉄俵静息雷勢眼読腰燠怒振環引双柿藍紅墨金白朝骨投卓体廻';

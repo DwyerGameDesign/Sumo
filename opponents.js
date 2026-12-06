@@ -77,9 +77,13 @@ function genOpponent(runSeed, bout, used = new Set()) {
   const nMid = Math.min(9.5, 4 + .3 * bout);
   const weight = (1 + .05 * bout) * (1 + j());
   const power = (1 + .05 * bout) * (1 + j());
+  // a sixth: how clean he wants it. strict is what a good stroke costs you against his spare (0 free, 1 a miss).
+  // every third bout is a wall: he takes only perfect strokes unless you've trained your form (see progress.js).
+  const wall = bout % 3 === 2;
+  const strict = wall ? .75 + .08 * Math.floor(bout / 3) : bout < 2 ? 0 : Math.min(.6, .06 * (bout - 2)); // past 1 a wall punishes a sloppy stroke harder than a miss
   const chart = {
-    n: [Math.round(nMid - .5), Math.round(nMid + .5)], need: Math.min(1, .65 + .03 * bout), spd: Math.min(2, 1 + .04 * bout) * (1 + j() * .5),
-    throwSpd: L(1.5, 2.4) * (1 + j()), d,
+    n: [Math.round(nMid - .5), Math.round(nMid + .5)], need: Math.min(1, .65 + .03 * bout + (wall ? .05 : 0)), spd: Math.min(2, 1 + .04 * bout) * (1 + j() * .5),
+    throwSpd: L(1.5, 2.4) * (1 + j()), d, strict,
   };
 
   // his marks: what this bout teaches, plus some of what came before
@@ -95,5 +99,5 @@ function genOpponent(runSeed, bout, used = new Set()) {
   if (mechs.every(m => m === 'feint')) mechs.unshift('ring');
   chart.mix = {}; for (const m of mechs) chart.mix[m] = MECH_W[m] * (newMechs.includes(m) ? 1.6 : 1);
 
-  return { name, kanji, line, look, print, chart, mechs, newMechs, weight, power, seal: null, bout };
+  return { name, kanji, line, look, print, chart, mechs, newMechs, weight, power, wall, seal: null, bout };
 }
