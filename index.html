@@ -16,14 +16,20 @@
   canvas { display: block; touch-action: none; }
   #rot { display: none; position: fixed; inset: 0; align-items: center; justify-content: center; text-align: center; font: italic 26px 'Cormorant Garamond', Georgia, serif; color: #13110f; background: #f2ecde; padding: 24px; }
   @media (orientation: landscape) and (max-height: 500px) { #rot { display: flex; } }
-  #reset { position: fixed; left: 10px; bottom: 10px; z-index: 5; font: italic 600 17px 'Cormorant Garamond', Georgia, serif; color: #13110f; background: rgba(242,236,222,.85); border: 1.5px solid rgba(19,17,15,.45); padding: 4px 12px 5px; cursor: pointer; opacity: .55; transition: opacity .15s, color .15s, border-color .15s; }
-  #reset:hover { opacity: 1; }
-  #reset.arm { opacity: 1; color: #c0392b; border-color: #c0392b; }
+  #menu { position: fixed; z-index: 5; display: none; font: italic 600 18px 'Cormorant Garamond', Georgia, serif; color: #13110f; }
+  #menu.on { display: block; }
+  #menu-btn { display: flex; flex-direction: column; justify-content: center; gap: 5px; width: 44px; height: 44px; padding: 0 10px; box-sizing: border-box; background: rgba(242,236,222,.85); border: 1.5px solid rgba(19,17,15,.45); cursor: pointer; margin-left: auto; }
+  #menu-btn span { display: block; height: 2.5px; background: #13110f; border-radius: 2px; }
+  #menu-panel { display: none; margin-top: 6px; background: #f2ecde; border: 1.5px solid rgba(19,17,15,.55); box-shadow: 0 3px 10px rgba(19,17,15,.15); }
+  #menu.open #menu-panel { display: block; }
+  #reset { display: block; width: 100%; font: inherit; color: inherit; background: none; border: 0; padding: 10px 16px; text-align: left; white-space: nowrap; cursor: pointer; }
+  #reset:hover { background: rgba(19,17,15,.06); }
+  #reset.arm { color: #c0392b; }
 </style>
 </head>
 <body>
 <canvas id="c" aria-label="Sumi Dohyō, a sumo game in sumi-e ink painting"></canvas>
-<button id="reset" type="button" tabindex="-1" title="Wipe all progress and start over">↺ start over</button>
+<div id="menu"><button id="menu-btn" type="button" tabindex="-1" aria-label="Settings"><span></span><span></span><span></span></button><div id="menu-panel"><button id="reset" type="button" tabindex="-1">↺ start over</button></div></div>
 <div id="rot">Turn your phone upright —<br>the bout is painted on a hanging scroll.</div>
 <script src="ink.js"></script>
 <script src="print.js"></script>
@@ -33,16 +39,30 @@
 <script src="notes.js"></script>
 <script src="game.js"></script>
 <script>
-// start over: first tap arms, second tap within 3s wipes the stable's ledger and best rank, then reloads
+// settings menu: only on the title screen, pinned to the canvas's top-right corner.
+// start over: first tap arms, second tap within 3s wipes the stable's ledger and best rank, then reloads.
 (() => {
-  const b = document.getElementById('reset'); let armed = 0;
-  b.addEventListener('pointerdown', e => e.stopPropagation());
+  const m = document.getElementById('menu'), mb = document.getElementById('menu-btn'), b = document.getElementById('reset'), cv = document.getElementById('c');
+  let armed = 0;
+  const disarm = () => { clearTimeout(armed); armed = 0; b.classList.remove('arm'); b.textContent = '↺ start over'; };
+  m.addEventListener('pointerdown', e => e.stopPropagation());
+  mb.addEventListener('click', () => { mb.blur(); m.classList.toggle('open'); disarm(); });
   b.addEventListener('click', () => {
     b.blur();
-    if (!armed) { armed = setTimeout(() => { armed = 0; b.classList.remove('arm'); b.textContent = '↺ start over'; }, 3000); b.classList.add('arm'); b.textContent = 'tap again to wipe all progress'; return; }
+    if (!armed) { armed = setTimeout(disarm, 3000); b.classList.add('arm'); b.textContent = 'tap again to wipe all progress'; return; }
     try { localStorage.removeItem('sumi-meta'); localStorage.removeItem('sumi-best'); } catch (e) { }
     location.href = location.pathname;
   });
+  // a tap on the canvas closes the menu (and must not also start the game)
+  cv.addEventListener('pointerdown', e => { if (m.classList.contains('open')) { m.classList.remove('open'); disarm(); e.stopImmediatePropagation(); } }, true);
+  const tick = () => {
+    const on = G.scene === 'title' && !G.trans;
+    if (on) { const r = cv.getBoundingClientRect(); m.style.top = (r.top + 10) + 'px'; m.style.right = (innerWidth - r.right + 10) + 'px'; }
+    else if (m.classList.contains('open')) { m.classList.remove('open'); disarm(); }
+    m.classList.toggle('on', on);
+    requestAnimationFrame(tick);
+  };
+  tick();
 })();
 </script>
 </body>
