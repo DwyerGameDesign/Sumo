@@ -497,12 +497,26 @@ function finishThrow(q, word) {
   const mods = G.run.mods, MT = METERS[TH.kind];
   TH.phase = 'done'; TH.t = 0; TH.q = q; TH.word = word; G.spirit = mods.ember; G.hint = null;
   const [cx, cy] = contact();
-  if (q >= .5) {
-    G.pos += ((.3 + q * .85) * MT.pow + mods.throwPow) * leverage(G.run, OPPd()); G.lastMove = 'throw'; G.lastHitT = G.now; if (q >= 1) G.bout.perfect++;
-    pop(word === 'perfect' ? MT.word : 'thrown', 'opp', true); SFX.drum(1.4); SFX.whoosh(); G.shake = 16; buzz(80);
-    addFx({ type: 'slash', x: cx, y: cy - 20, rot: .5, sc: .8, dur: 1 });
-  } else { G.pos -= .1; G.lastBy = 'slip'; G.lastMissT = G.now; G.combo = 0; pop(word === 'hesitated' ? 'too slow' : 'slipped', 'pl'); SFX.thud(); }
+  if (q >= .5) { // the mega push: he gathers, then drives through him; the ground is given at the impact
+    TH.to = G.pos + ((.3 + q * .85) * MT.pow + mods.throwPow) * leverage(G.run, OPPd()); TH.hit = false; TH.dur = PUSH.dur;
+    G.lastMove = 'throw'; if (q >= 1) G.bout.perfect++;
+    SFX.drum(.6); buzz(20);
+  } else { TH.dur = .7; G.pos -= .1; G.lastBy = 'slip'; G.lastMissT = G.now; G.combo = 0; pop(word === 'hesitated' ? 'too slow' : 'slipped', 'pl'); SFX.thud(); }
 }
+// the push, in throw-time: a gather (he sinks and draws back), the hit, the flight, the landing, the walk-up
+const PUSH = { hit: .24, hop: .34, dur: 1.55 };
+function throwImpact() {
+  const MT = METERS[TH.kind], [cx, cy] = contact();
+  TH.hit = true; TH.x0 = W / 2 + G.posE * LAY.travel + LAY.gap; TH.from = G.posE; // where his feet were when it landed
+  G.pos = TH.to; G.lastHitT = G.now; G.hitstop = .14; G.shake = 22; buzz([90, 20, 40]);
+  SFX.drum(1.5); SFX.slap(); SFX.whoosh(); SFX.drum(.9, .1);
+  pop(TH.q >= 1 ? MT.word : 'thrown', 'opp', true);
+  addFx({ type: 'slash', x: cx + 30, y: cy - 20, rot: .3, sc: .9, dur: 1 });
+  addFx({ type: 'streak', x: cx + 70, y: cy - 30, rot: rnd(-.12, .02), sc: 1.1, dur: .6, i: 1 });
+  addFx({ type: 'streak', x: cx + 40, y: cy + 25, rot: rnd(-.04, .1), sc: .8, dur: .55, i: 2 });
+  splat(cx + 50, cy, 12, 1.1);
+}
+function throwLand() { TH.landed = true; G.shake = Math.max(G.shake, 7); SFX.thud(); buzz(25); splat(W / 2 + G.pos * LAY.travel + LAY.gap, LAY.ringY - 6, 6, .6); }
 
 // ───────────────────────────────── effects
 function addFx(f) { f.t0 = G.now; G.fx.push(f); }
@@ -522,7 +536,7 @@ function update(dt) {
   if (G.trans && G.now - G.trans.t0 > G.trans.dur) G.trans = null;
   G.fx = G.fx.filter(f => G.now - f.t0 < f.dur);
   G.pops = G.pops.filter(p => G.now - p.t0 < 1.1);
-  G.posE += (G.pos - G.posE) * Math.min(1, dt * (G.clash ? 4.2 : 7));
+  G.posE += (G.pos - G.posE) * Math.min(1, dt * (G.clash ? 4.2 : G.scene === 'throw' && TH.hit ? 3.2 : 7)); // after a push, you walk up to him
   if (G.ph) G.ph.leanE = (G.ph.leanE || 0) + ((G.ph.kind === 'input' ? clamp(G.ph.lean, -26, 20) : 0) - (G.ph.leanE || 0)) * Math.min(1, dt * 6);
   const sc = G.scene;
   if (G.wipe) { const p = (G.now - G.wipe.t0) / G.wipe.dur; if (!G.wipe.done && p >= .5) { G.wipe.done = true; G.wipe.fn(); } if (p >= 1) G.wipe = null; }
@@ -539,7 +553,11 @@ function update(dt) {
     if (!cueing('throw')) {
       TH.t += dt;
       if (TH.phase === 'aim') throwAim(dt);
-      else if (TH.phase === 'done' && TH.t > .7) { G.scene = 'bout'; if (G.pos >= 1 || G.pos <= -1) checkEnd(); else notesResume(); }
+      else if (TH.phase === 'done') {
+        if (TH.to != null && !TH.hit && TH.t >= PUSH.hit) throwImpact();
+        if (TH.hit && !TH.landed && TH.t >= PUSH.hit + PUSH.hop) throwLand();
+        if (TH.t > TH.dur) { G.posE = G.pos; G.scene = 'bout'; if (G.pos >= 1 || G.pos <= -1) checkEnd(); else notesResume(); }
+      }
     }
   }
   // danger heartbeat
@@ -580,7 +598,12 @@ function sidePoses() {
   const sc = G.scene, n = G.now;
   if (sc === 'title' || sc === 'intro' || sc === 'final' || sc === 'stable' || sc === 'chanko') return ['squat', 'squat'];
   if (sc === 'result') return RS.win ? ['drive', 'fall'] : ['fall', 'drive'];
-  if (sc === 'throw') return TH.phase !== 'done' ? ['throwing', 'lock'] : TH.q >= .5 ? ['throwing', 'thrown'] : ['reel', 'drive'];
+  if (sc === 'throw') {
+    if (TH.phase !== 'done') return ['throwing', 'lock'];
+    if (TH.q < .5) return ['reel', 'drive'];
+    if (!TH.hit) return ['brace', 'lock']; // the gather
+    const u = TH.t - PUSH.hit; return [u < .9 ? 'drive' : 'lock', u < .55 ? 'reel' : u < 1.05 ? 'brace' : 'lock'];
+  }
   if (n - G.st < .45) return ['squat', 'squat'];
   if (G.clash) { const t = n - G.clash.t0; if (t < CLASH.impact) return t > CLASH.lean ? ['brace', 'brace'] : ['lock', 'lock']; if (t < CLASH.impact + .8) return G.clash.win ? ['drive', 'reel'] : ['reel', 'drive']; }
   if (n - G.lastHitT < .3) return ['drive', 'reel'];
@@ -666,7 +689,21 @@ function drawPair() {
     if (RS.win) { ox += 70 * p; oy += 90 * p * p; orr = .7 * p; oa = 1 - .6 * p; }
     else { px -= 70 * p; py += 90 * p * p; pr = -.7 * p; pa = 1 - .6 * p; }
   }
-  if (sc === 'throw' && TH.phase === 'done' && TH.q >= .5) { const p = clamp(TH.t / .6); ox -= 30 * Math.sin(p * Math.PI); oy += 26 * p; orr = -1.1 * Math.sin(p * Math.PI / 2); }
+  if (sc === 'throw' && TH.phase === 'done' && TH.q >= .5) {
+    if (!TH.hit) { const g = easeOut(TH.t / PUSH.hit); px -= 28 * g; py += 6 * g; pr = -.06 * g; } // he sinks and draws back
+    else {
+      const u = TH.t - PUSH.hit, h = clamp(u / PUSH.hop);
+      ox += (G.pos - G.posE) * LAY.travel * easeOut(u / .16); // he is blasted to where the push puts him; you follow on foot
+      oy -= 34 * Math.sin(h * Math.PI); orr = .32 * Math.sin(clamp(u / .7) * Math.PI) * Math.exp(-u * 1.5); // off his feet, leaning back
+      px += 34 * Math.exp(-u * 5) * clamp(u / .04); pr = .08 * Math.exp(-u * 4); // the lunge through
+      const sk = clamp((TH.dur - PUSH.hit - u) / .45), x1 = ox - 18; // his heels dragged across the clay once he lands
+      if (h >= 1 && x1 - TH.x0 > 4) {
+        ctx.save(); ctx.lineCap = 'round';
+        for (let i = 0; i < 3; i++) { ctx.strokeStyle = `rgba(${INK},${(.5 - i * .13) * sk})`; ctx.lineWidth = 9 - i * 3; ctx.beginPath(); ctx.moveTo(TH.x0 + (x1 - TH.x0) * .45, LAY.ringY + i * 3); ctx.lineTo(x1, LAY.ringY + i * 3 + (i - 1)); ctx.stroke(); }
+        ctx.restore();
+      }
+    }
+  }
   for (const [x, a, s] of [[px, pa, bs], [ox, oa, 1]]) { ctx.globalAlpha = .55 * a; ctx.drawImage(ST.shadow.c, x - 75 * s, LAY.ringY - 9, 150 * s, 22); }
   ctx.globalAlpha = 1;
   fig(SPR.opp[op], ox, LAY.ringY + oy, 1, orr, true, oa, 1 + .008 * Math.sin(tq * 2.4));
