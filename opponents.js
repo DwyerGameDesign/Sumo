@@ -21,6 +21,31 @@ const CLAUSES = ['that does not move', 'off the northern sea', 'that swallows th
   'who bows only once', 'that arrived without a sound', 'who eats before dawn', 'heavy with salt and silence'];
 const NAME_KANJI = [...NAME_A, ...NAME_B].map(x => x[0]).join('');
 
+// ── champions: every third bout is a title bout against a ranked man with a signature trick
+const CHAMP_RANKS = [['Komusubi', '小結'], ['Sekiwake', '関脇'], ['Ōzeki', '大関'], ['Yokozuna', '横綱']];
+const CHAMP_ABIL = {
+  clean: { name: 'Clean strokes only', kanji: '正', warn: 'he takes only clean strokes', teach: 'against him, only perfect strokes count' },
+  fade: { name: 'Fading ink', kanji: '霧', warn: 'his marks fade as they come', teach: 'his ink fades: remember where each mark lands' },
+  henka: { name: 'Sidestep', kanji: '変', warn: 'his marks sidestep', teach: 'henka: some marks jump aside just before their moment' },
+  disguise: { name: 'Disguised feints', kanji: '偽', warn: 'his feints wear a tap\'s face', teach: 'some taps are feints: they show red only at the last moment' },
+  rush: { name: 'Rising tempo', kanji: '雷', warn: 'each phrase rushes to its end', teach: 'his phrases quicken: every mark comes sooner than the last' },
+};
+const CHAMP_KANJI = Object.values(CHAMP_ABIL).map(a => a.kanji).join('') + CHAMP_RANKS.map(r => r[1]).join('');
+const isChampBout = bout => bout % 3 === 2;
+const hasAbil = (op, id) => !!(op && op.champ && op.champ.abil.includes(id));
+// the run's champions, by order of appearance: the first always wants clean strokes (the rule you already know);
+// the rest walk a shuffle of the other tricks, seeded by the run, so none repeats until all have been seen.
+// From the Yokozuna on, each brings a second trick as well.
+function champFor(runSeed, bout) {
+  const c = Math.floor(bout / 3), rank = CHAMP_RANKS[Math.min(c, CHAMP_RANKS.length - 1)];
+  if (c === 0) return { rank: rank[0], kanji: rank[1], abil: ['clean'] };
+  const S = mulberry(runSeed * 131 + 7), deck = ['fade', 'henka', 'disguise', 'rush'];
+  for (let i = deck.length - 1; i > 0; i--) { const k = Math.floor(S() * (i + 1)); [deck[i], deck[k]] = [deck[k], deck[i]]; }
+  const abil = [deck[(c - 1) % deck.length]];
+  if (c >= 3) { const T = mulberry(runSeed * 173 + c * 29), rest = Object.keys(CHAMP_ABIL).filter(a => a !== abil[0]); abil.push(rest[Math.floor(T() * rest.length)]); }
+  return { rank: rank[0], kanji: rank[1], abil };
+}
+
 // the ladder: what each bout teaches. After the last, every opponent draws from all of it.
 const UNLOCK = [['ring', 'swipe'], ['hold'], ['drag'], ['tsuppari'], ['chain'], ['feint'], ['grip'], ['salt'], ['charge']];
 const MECH_NAME = { ring: 'tap', swipe: 'swipe', hold: 'hold', drag: 'stroke', tsuppari: 'barrage', chain: 'string', feint: 'feint', grip: 'grip', salt: 'salt', charge: 'charge' };
@@ -76,8 +101,8 @@ function genOpponent(runSeed, bout, used = new Set()) {
   const weight = (1 + .05 * bout) * (1 + j());
   const power = (1 + .05 * bout) * (1 + j());
   // tempo, hits needed, how clean, how far you push: those belong to the run, not to him (CURVES in progress.js).
-  // every third bout is a wall: he wants clean strokes as if he were further up the banzuke.
-  const wall = bout % 3 === 2;
+  // every third bout is a champion: a title, and a trick (champFor). 'clean' is the old wall rule.
+  const champ = isChampBout(bout) ? champFor(runSeed, bout) : null, wall = !!champ && champ.abil.includes('clean');
   const chart = {
     spd: Math.min(2, 1 + .04 * bout) * (1 + j() * .5),
     throwSpd: L(1.5, 2.4) * (1 + j()), d,
@@ -94,7 +119,9 @@ function genOpponent(runSeed, bout, used = new Set()) {
     mechs = [...UNLOCK.flat().filter(m => pickd.includes(m)), ...newMechs]; // in ladder order, the new ones last
   }
   if (!mechs.includes('ring')) mechs.unshift('ring'); // the tap is the core of it: every bout has them
+  if (champ && champ.abil.includes('disguise') && !mechs.includes('feint')) mechs.push('feint'); // nothing to disguise without them
   chart.mix = {}; for (const m of mechs) chart.mix[m] = MECH_W[m] * (newMechs.includes(m) ? 1.6 : 1);
+  if (champ && champ.abil.includes('disguise')) chart.mix.feint = Math.max(chart.mix.feint, 2.5);
 
-  return { name, kanji, line, look, print, chart, mechs, newMechs, weight, power, wall, seal: null, bout };
+  return { name, kanji, line, look, print, chart, mechs, newMechs, weight, power, wall, champ, seal: null, bout };
 }

@@ -109,7 +109,7 @@ const CURVES = {
                                                          // free: what you've built can carry it below the first bout,
                                                          // so a strong enough stable ends the first bout in one phrase
 };
-const WALL_BOUTS = 3; // a wall (every third bout) wants clean strokes as if he were this many bouts further up
+const WALL_BOUTS = 3; // a champion who takes only clean strokes wants them as if he were this many bouts further up
 // bouts each level / dish holds a lever back
 const READ = { eye: .9, calm: .5, tech: .9, suri: 1, form: .9, clean: .5, str: .9, teppo: .5, hips: .5 };
 const curveAt = (k, b) => { const c = CURVES[k]; if (!c.free) b = Math.max(0, b); return c.end + (c.start - c.end) * Math.exp(-b / c.fall); };
@@ -125,7 +125,7 @@ const effBout = (r, op, k) => (op.bout || 0) - ((r.mods.read && r.mods.read[k]) 
 const markGap = (r, op) => curveAt('tempo', effBout(r, op, 'tempo'));
 const tempo = (r, op) => Math.pow(CURVES.tempo.start / markGap(r, op), .75); // >1: he comes faster than at the foot
 const spareFor = (r, op, n) => Math.max(0, Math.floor(n * (1 - curveAt('need', effBout(r, op, 'need'))) + 1e-6)); // misses a phrase can take and still push
-const goodCost = (r, op) => curveAt('strict', effBout(r, op, 'strict') + (op.wall ? WALL_BOUTS : 0)); // what one good stroke eats of his spare
+const goodCost = (r, op) => curveAt('strict', effBout(r, op, 'strict') + (hasAbil(op, 'clean') ? WALL_BOUTS : 0)); // what one good stroke eats of his spare
 const pushFor = (r, op) => curveAt('push', effBout(r, op, 'push'));
 const leverage = (r, op) => pushFor(r, op) / CURVES.push.start; // >1: he moves more easily than at the foot
 const footing = (r, op) => r.mass / (op.power || 1);            // >1: you hardly move
@@ -154,7 +154,7 @@ function chankoChoices(r) {
 
 // envelopes for a win: more the further up the banzuke, more for a clean bout
 function envelopesFor(r, boutIdx, bout) {
-  const base = 3 + boutIdx + (bout.miss === 0 ? 3 : 0) + Math.floor(bout.perfect / 5) + (boutIdx % 3 === 2 ? 5 : 0); // a wall pays extra
+  const base = 3 + boutIdx + (bout.miss === 0 ? 3 : 0) + Math.floor(bout.perfect / 5) + (isChampBout(boutIdx) ? 8 : 0); // a title bout pays extra
   return Math.round(base * r.mods.envK);
 }
 

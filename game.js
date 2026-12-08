@@ -303,7 +303,7 @@ function gateResult(q, n) {
   if (g.i >= g.list.length) { g.doneT = G.now; SFX.drum(1.1); }
   else g.next = G.now + .5;
 }
-function startBout() { if (OPPd().wall) teach('strict', 'against him, only perfect strokes count'); N.demo = false; G.gate = null; G.scene = 'bout'; G.spirit = G.run.mods.spiritStart; G.st = G.now; G.clash = null; G.ph = null; G.clashN = 0; notesReset(1.5); SFX.clack(); SFX.drum(1.1); }
+function startBout() { const ch = OPPd().champ; if (ch) for (const id of ch.abil) teach('champ-' + id, CHAMP_ABIL[id].teach); N.demo = false; G.gate = null; G.scene = 'bout'; G.spirit = G.run.mods.spiritStart; G.st = G.now; G.clash = null; G.ph = null; G.clashN = 0; notesReset(1.5); SFX.clack(); SFX.drum(1.1); }
 
 // meter cue: a short beat before the throw meter runs. The bar paints on, the needle waits and quivers,
 // the world slows and the view leans in on the two of them; then the needle goes. Counted in real time.
@@ -1004,22 +1004,27 @@ function drawIntro() {
     ctx.save(); ctx.globalAlpha = pa; ctx.translate(0, 10 * (1 - pa));
     slip(ctx, 30, y0 - 10, W - 60, Math.min(206, H - 52 - y0));
     ctx.restore();
-    txt(`bout ${G.run.bout + 1}`, 52, y0 + 16, FS.s, { align: 'left', a: pa * .85, mark: true });
+    const ch = op.champ; // a title bout: his rank, in red
+    txt(ch ? `bout ${G.run.bout + 1} · ${ch.rank} ${ch.kanji} · title bout` : `bout ${G.run.bout + 1}`, 52, y0 + 16, FS.s, { align: 'left', a: pa * .85, mark: true, weight: ch ? 600 : undefined, color: ch ? `rgb(${VERMILION.join(',')})` : undefined });
   }
   const na = easeOut((n - 1.0) / .3);
   if (na) txt(op.name, lerp(10, 52, na), y0 + 58, 62, { align: 'left', a: na, italic: false, font: SC, weight: 600 });
   if (pa) { ctx.fillStyle = op.look.mawashi; ctx.globalAlpha = .9 * na; ctx.fillRect(52, y0 + 84, 150 * clamp((n - 1.15) / .25), 5); ctx.globalAlpha = 1; } // his colour, as a printed rule
-  // as the practice tray rises over the plate, what his name means (and a wall's warning) lifts onto a strip just above it
-  const lift = n > GATE_T - .3 ? easeOut((n - GATE_T + .3) / .35) : 0, capH = op.wall ? 74 : 44, capY = trayTop() - capH - 6;
+  // as the practice tray rises over the plate, what his name means (and a champion's warnings) lifts onto a strip just above it
+  const warns = op.champ ? op.champ.abil.map(id => CHAMP_ABIL[id].warn) : [];
+  const lift = n > GATE_T - .3 ? easeOut((n - GATE_T + .3) / .35) : 0, capH = 44 + 30 * warns.length, capY = trayTop() - capH - 6;
   if (lift) { ctx.save(); ctx.globalAlpha = lift; slip(ctx, 30, capY, W - 60, capH); ctx.restore(); }
-  const lineY = lerp(y0 + 112, capY + 24, lift), wallY = lerp(y0 + 150, capY + 56, lift);
+  const lineY = lerp(y0 + 112, capY + 24, lift);
   const ea = easeOut((n - 1.3) / .3); if (ea) txt(op.line, 52, lineY, FS.s, { align: 'left', a: ea * .9 });
-  if (op.wall && ea) { // a wall: his seal, stamped in red, and what he wants
-    const sx = W - 92, sy = y0 + 58, z = 1 + .8 * Math.max(0, 1 - (n - 1.3) / .2);
-    ctx.save(); ctx.globalAlpha = ea; ctx.translate(sx, sy); ctx.scale(z, z); ctx.rotate(-.06);
-    ctx.fillStyle = `rgb(${VERMILION.join(',')})`; ctx.fillRect(-30, -30, 60, 60);
-    ctx.fillStyle = PIG.cream; ctx.font = `40px ${CAL}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('正', 0, 2); ctx.restore();
-    txt('he takes only clean strokes', 52, wallY, FS.s, { align: 'left', a: ea, weight: 600, color: `rgb(${VERMILION.join(',')})` });
+  if (op.champ && ea) { // a champion: a red seal stamped in the print's corner for each of his tricks, and what each one means
+    op.champ.abil.forEach((id, i) => {
+      const t = easeOut((n - 1.3 - i * .25) / .3); if (!t) return;
+      const sx = W - 78, sy = 78 + i * 76, z = 1 + .8 * Math.max(0, 1 - (n - 1.3 - i * .25) / .2);
+      ctx.save(); ctx.globalAlpha = t; ctx.translate(sx, sy); ctx.scale(z, z); ctx.rotate(-.06 + i * .09);
+      ctx.fillStyle = `rgb(${VERMILION.join(',')})`; ctx.fillRect(-30, -30, 60, 60);
+      ctx.fillStyle = PIG.cream; ctx.font = `40px ${CAL}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(CHAMP_ABIL[id].kanji, 0, 2); ctx.restore();
+      txt(warns[i], 52, lerp(y0 + 142 + 26 * i, capY + 56 + 30 * i, lift), FS.s, { align: 'left', a: t, weight: 600, color: `rgb(${VERMILION.join(',')})` });
+    });
   }
   if (G.gate || n > GATE_T) drawGate(n);
 }
@@ -1035,7 +1040,7 @@ function drawGate(n) {
   const pips = (lab, r, x) => { const v = clamp(Math.round((r - .85) / .2) + 1, 1, 5); txt(lab, x, y + 80, 26, { font: CAL, italic: false, a: .85 }); for (let i = 0; i < 5; i++) blot(ctx, x + 24 + i * 12, y + 81, i < v ? 4.5 : 2.6, i < v ? (v >= 4 ? .95 : .8) : .25, 0, 1, i + v * 5); };
   const R = G.run; pips('重', 1 / leverage(R, op), W - 392); pips('力', 1 / footing(R, op), W - 300); pips('速', tempo(R, op), W - 208);
   { const gc = goodCost(R, op), v = gc < .05 ? 0 : clamp(Math.ceil(gc * 5), 1, 5), x = W - 116; // 正: how much a good stroke costs you against him
-    txt('正', x, y + 80, 26, { font: CAL, italic: false, a: .85, color: op.wall ? `rgb(${VERMILION.join(',')})` : undefined });
+    txt('正', x, y + 80, 26, { font: CAL, italic: false, a: .85, color: hasAbil(op, 'clean') ? `rgb(${VERMILION.join(',')})` : undefined });
     for (let i = 0; i < 5; i++) blot(ctx, x + 24 + i * 12, y + 81, i < v ? 4.5 : 2.6, i < v ? (v >= 4 ? .95 : .8) : .25, 0, 1, i + v * 5 + 40); }
   if (!g) return;
   // one pip per mark: filled as you play it
@@ -1082,8 +1087,9 @@ function drawResult() {
     ctx.drawImage(s.c, W / 2 - z / 2, cy - z / 2, z, z);
     txt(RS.win ? 'victory' : 'defeat', W / 2, cy + 110, 34, { weight: 600 });
     txt(RS.km[0], W / 2, cy + 152, FS.m, { a: .9, mark: true });
+    if (RS.win && OPPd().champ && n > 1) txt(`took the ${OPPd().champ.rank}'s title`, W / 2, cy + 182, FS.s, { a: clamp((n - 1) / .3), weight: 600, color: `rgb(${VERMILION.join(',')})` });
     if (RS.env && n > .9) { const e = clamp((n - .9) / .2); envChip(`+${RS.env}`, W / 2 + 118, cy - 52, 1 + .4 * (1 - e), e); }
-    if (n > 1.4) txt('tap', W / 2, cy + 192, FS.s, { a: .5 + .3 * Math.sin(G.now * 3) });
+    if (n > 1.4) txt('tap', W / 2, cy + (RS.win && OPPd().champ ? 206 : 192), FS.s, { a: .5 + .3 * Math.sin(G.now * 3) });
   }
 }
 function drawTitle() {
@@ -1254,6 +1260,6 @@ window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() =
 (async function boot() {
   K = layout(); newRun();
   requestAnimationFrame(frame);
-  try { await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 2500))]); await Promise.race([Promise.all([document.fonts.load(`40px 'Yuji Syuku'`, '墨土俵投勝負を磨る心得番付新第番〇一二三四五六七八九十一気寄崩序ノ口二段目幕下十両前頭小結関脇大関横綱食' + PROG_KANJI + NAME_KANJI), document.fonts.load(`600 50px 'Cormorant SC'`, 'Sumi Dohyō Ōarashi')]), new Promise(r => setTimeout(r, 1500))]); } catch (e) { }
+  try { await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 2500))]); await Promise.race([Promise.all([document.fonts.load(`40px 'Yuji Syuku'`, '墨土俵投勝負を磨る心得番付新第番〇一二三四五六七八九十一気寄崩序ノ口二段目幕下十両前頭小結関脇大関横綱食' + PROG_KANJI + NAME_KANJI + CHAMP_KANJI), document.fonts.load(`600 50px 'Cormorant SC'`, 'Sumi Dohyō Ōarashi Ōzeki')]), new Promise(r => setTimeout(r, 1500))]); } catch (e) { }
   rebuild(true);
 })();

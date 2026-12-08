@@ -101,21 +101,26 @@ function buildPhrase() {
   const op = OPPd(), c = op.chart, d = c.d || 0, n = phraseRoll(G.run, op);
   const sp = markSpeed(G.run, op), gap = markGap(G.run, op), life = Math.max(.72, 1.5 / sp); // his tempo and pace, as your eye slows them
   const react = lerp(.32, .22, d), built = [];
+  // a champion's tricks (opponents.js CHAMP_ABIL)
+  const rush = hasAbil(op, 'rush'), henka = hasAbil(op, 'henka'), maxFeints = hasAbil(op, 'disguise') ? 2 : 1;
   let T = G.now, prev = null, feints = 0;
   for (let i = 0; i < n; i++) {
+    const noFeint = () => i === 0 || feints >= maxFeints || i === n - 1 || (prev && prev.type === 'feint');
     let type = pickW(c.mix);
-    for (let k = 0; k < 6 && type === 'feint' && (i === 0 || feints || i === n - 1); k++) type = pickW(c.mix);
-    if (type === 'feint' && (i === 0 || feints || i === n - 1)) type = Object.keys(c.mix).find(m => m !== 'feint') || 'ring';
+    for (let k = 0; k < 6 && type === 'feint' && noFeint(); k++) type = pickW(c.mix);
+    if (type === 'feint' && noFeint()) type = Object.keys(c.mix).find(m => m !== 'feint') || 'ring';
     if (type === 'feint') feints++;
     const m = Object.assign(makeMark(type, d, life), { num: i + 1 });
     if (!prev) m.tHit = G.now + m.lead;
     else {
       const r = LONG[prev.type] && LONG[type] ? Math.max(react, .45) : react;
-      m.tHit = prev.tHit + prev.busy + Math.max(gap, r); // travel added once we know where it sits
+      const g = rush ? gap * lerp(1.5, .55, i / Math.max(1, n - 1)) : gap; // rising tempo: each mark sooner than the last
+      m.tHit = prev.tHit + prev.busy + Math.max(g, r) + (prev.henka ? HENKA.extra : 0); // travel added once we know where it sits
     }
     placeMark(m, built);
     if (prev) { const [ex, ey] = endPt(prev), tr = Math.hypot(m.x - ex, m.y - ey) / 1100; m.tHit += tr; }
     m.tHit = Math.max(m.tHit, G.now + m.lead);
+    if (henka && HENKA.types[type] && Math.random() < HENKA.chance) m.henka = { at: m.tHit - Math.max(HENKA.before, HENKA.beforeK * m.lead), done: false };
     built.push(m); N.last = endPt(m); prev = m;
   }
   for (const m of built) N.queue.push(Object.assign(m, { at: m.tHit - m.lead }));
@@ -123,6 +128,28 @@ function buildPhrase() {
   if (DEBUG) phraseCheck(built);
   G.ph.len = n; G.ph.spare = spareFor(G.run, op, n); G.ph.built = true; G.ph.builtT = G.now; SFX.clack();
 }
+// ── sidestep (henka): a tagged mark jumps to a clear spot a moment before it's due
+const HENKA = { chance: .34, before: .3, beforeK: .4, dist: [110, 160], extra: .12, types: { ring: 1, hold: 1, charge: 1, tsuppari: 1, swipe: 1, grip: 1, feint: 1 } };
+function sidestep(n) {
+  const F = field(), ox = n.x, oy = n.y, live = G.notes.filter(o => o !== n && o.state !== 'done' && o.type !== 'seal');
+  n.henka.done = true;
+  for (let t = 0; t < 20; t++) {
+    const a = Math.random() * Math.PI * 2, d = rnd(HENKA.dist[0], HENKA.dist[1]), x = ox + Math.cos(a) * d, y = oy + Math.sin(a) * d;
+    if (!inF(F, x, y)) continue;
+    if (live.some(o => markPts(o).some(p => Math.hypot(p[0] - x, p[1] - y) < 110))) continue;
+    n.x = x; n.y = y; n.from = [ox, oy]; n.jumpT = G.now; SFX.whoosh(); return;
+  }
+}
+// fading ink: what's left of a mark as it comes in (pressed marks show in full again)
+const FADE = [.45, .75], FADE_MIN = .3; // share of its approach where it starts to fade, and where it's gone; never sooner than FADE_MIN s
+function inkVis(n, fade) {
+  if (!fade || n.held || n.type === 'salt' || n.type === 'seal') return 1;
+  const A = n.A || 1, t = G.now - n.t0, t0 = Math.max(FADE[0] * A, FADE_MIN), t1 = Math.max(FADE[1] * A, t0 + .2); // quick marks still get a look
+  return t < t0 ? 1 : t > t1 ? 0 : 1 - (t - t0) / (t1 - t0);
+}
+// disguised feints: drawn as a tap until this close to their moment
+const DISGUISE_T = .3;
+const disguised = n => n.type === 'feint' && !N.demo && hasAbil(OPPd(), 'disguise') && n.tHit - G.now > DISGUISE_T;
 // dev check: no two marks may need your finger at the same time
 function phraseCheck(list) {
   const act = list.filter(m => m.type !== 'feint').sort((a, b) => a.tHit - b.tHit);
@@ -156,6 +183,7 @@ function notesUpdate(dt) {
   }
   for (const n of G.notes) {
     if (n.state === 'done') continue;
+    if (n.henka && !n.henka.done && !n.held && !N.demo && n0 >= n.henka.at) sidestep(n);
     if (n.held && n.type === 'hold') { n.hp = Math.min(1, n.hp + dt / n.dur); if (n.hp >= 1) { judge(n, 'perfect'); continue; } }
     if (n.held && (n.type === 'ring' || n.type === 'tsuppari') && n0 - n.pressT > TAP_HOLD) { heldMiss(n, "tap, don't hold"); continue; }
     if (n.held && n.type === 'drag') {
@@ -281,7 +309,7 @@ function notesUp(p, id) {
   judge(n, 'miss'); // let go too soon
 }
 // keyboard: space takes the most urgent tappable mark; arrows swipe, string, cut and grip
-const urgent = types => G.notes.filter(n => n.state !== 'done' && !n.held && types.includes(n.type)).sort((a, b) => a.tHit - b.tHit)[0];
+const urgent = types => G.notes.filter(n => n.state !== 'done' && !n.held && (types.includes(n.type) || (types.includes('ring') && disguised(n)))).sort((a, b) => a.tHit - b.tHit)[0];
 function notesKeyDown() {
   const n = urgent(['ring', 'hold', 'drag', 'charge', 'tsuppari', 'seal']);
   if (!n) return;
@@ -314,10 +342,15 @@ function drawNotes() {
   const under = n => n.type === 'drag' || n.type === 'chain';
   const order = G.notes.slice().sort((a, b) => (a.type === 'seal') - (b.type === 'seal') || under(b) - under(a) || b.tHit - a.tHit);
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const fade = !N.demo && G.scene === 'bout' && hasAbil(OPPd(), 'fade');
   for (const n of order) {
     if (n.state === 'done') { drawNoteResult(n); continue; }
-    const a = clamp((now - n.t0) / .18), f = clamp((now - n.t0) / (n.end - n.t0));
-    if (n.type === 'ring' || n.type === 'hold') {
+    const a = clamp((now - n.t0) / .18) * inkVis(n, fade), f = clamp((now - n.t0) / (n.end - n.t0));
+    if (n.jumpT && now - n.jumpT < .35) { // the sidestep's smear, from where it stood to where it went
+      const k = 1 - (now - n.jumpT) / .35; ctx.strokeStyle = `rgba(${INK},${.45 * k})`; ctx.lineWidth = 30 * k + 4;
+      ctx.beginPath(); ctx.moveTo(n.from[0], n.from[1]); ctx.lineTo(n.x, n.y); ctx.stroke();
+    }
+    if (n.type === 'ring' || n.type === 'hold' || disguised(n)) {
       paperWash(n.x, n.y, 72, 72, .7 * a);
       const hp = n.type === 'hold' ? n.hp : 0;
       if (n.type === 'hold') {
