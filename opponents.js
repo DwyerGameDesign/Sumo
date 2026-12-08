@@ -69,18 +69,17 @@ function genOpponent(runSeed, bout, used = new Set()) {
   for (let i = 0, n = 1 + Math.floor(R() * 3); i < n; i++) mist.push([rr(.2, .75), rr(.14, .45), rr(.45, .7), rr(15, 22)]);
   const print = Object.assign({}, sky, { mist, series: '第' + kanjiNum(bout + 1) + '番', seed: (runSeed + bout * 31) % 997 });
 
-  // what is his own: marks per phrase · how fast each closes · his power (drives you back). The weight is kept for the
+  // what is his own: how fast each mark closes · his power (drives you back). The weight is kept for the
   // seed's sake but no longer resists your push: that is the run's push curve (see CURVES in progress.js).
   const d = 1 - Math.exp(-bout / 9), j = () => rr(-.06, .06);
   const L = (a, b) => lerp(a, b, d);
-  const nMid = Math.min(9.5, 4 + .3 * bout);
   const weight = (1 + .05 * bout) * (1 + j());
   const power = (1 + .05 * bout) * (1 + j());
   // tempo, hits needed, how clean, how far you push: those belong to the run, not to him (CURVES in progress.js).
   // every third bout is a wall: he wants clean strokes as if he were further up the banzuke.
   const wall = bout % 3 === 2;
   const chart = {
-    n: [Math.round(nMid - .5), Math.round(nMid + .5)], spd: Math.min(2, 1 + .04 * bout) * (1 + j() * .5),
+    spd: Math.min(2, 1 + .04 * bout) * (1 + j() * .5),
     throwSpd: L(1.5, 2.4) * (1 + j()), d,
   };
 

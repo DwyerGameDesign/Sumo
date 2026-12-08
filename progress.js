@@ -104,6 +104,7 @@ const CURVES = {
   tempo:  { start: .95, end: .22, fall: 3 },             // s from one mark letting your finger go to the next one's moment
   need:   { start: .6,  end: 1,   fall: 4 },             // share of a phrase that must land (the rest is his spare)
   strict: { start: 0,   end: 1,   fall: 3 },             // what a good stroke costs against his spare (0 free, 1 a miss)
+  marks:  { start: 5,   end: 10,  fall: 8, spread: 1.25 }, // marks per phrase: each phrase rolls centre ± spread
   push:   { start: .34, end: .1,  fall: 4, free: true }, // how far a clean phrase drives him (1 = the straw from the centre).
                                                          // free: what you've built can carry it below the first bout,
                                                          // so a strong enough stable ends the first bout in one phrase
@@ -119,7 +120,7 @@ const effBout = (r, op, k) => (op.bout || 0) - ((r.mods.read && r.mods.read[k]) 
 //   hits a phrase needs   ← your technique (Suriashi · Sliding feet)
 //   how clean he wants it ← your form (Kata drills · Clean lines)
 //   how far you push      ← your strength (Teppo pole · Teppo slaps · Heavy hips)
-//   marks per phrase      ← your clinch (shorter phrases)
+//   marks per phrase      ← your clinch (each level takes a mark off the centre)
 //   his power             ← your body (driven back less)
 const markGap = (r, op) => curveAt('tempo', effBout(r, op, 'tempo'));
 const tempo = (r, op) => Math.pow(CURVES.tempo.start / markGap(r, op), .75); // >1: he comes faster than at the foot
@@ -128,7 +129,9 @@ const goodCost = (r, op) => curveAt('strict', effBout(r, op, 'strict') + (op.wal
 const pushFor = (r, op) => curveAt('push', effBout(r, op, 'push'));
 const leverage = (r, op) => pushFor(r, op) / CURVES.push.start; // >1: he moves more easily than at the foot
 const footing = (r, op) => r.mass / (op.power || 1);            // >1: you hardly move
-const phraseLen = (r, op) => op.chart.n.map(n => Math.max(3, n - r.mods.clinch));
+// marks per phrase: a fresh roll every phrase, centred where the run's difficulty puts it, never under 3
+const phraseCentre = (r, op) => Math.max(3.6, curveAt('marks', effBout(r, op, 'marks')) - r.mods.clinch); // floored so a full clinch still mixes 3s and 4s
+const phraseRoll = (r, op) => { const c = phraseCentre(r, op), s = CURVES.marks.spread; return Math.max(3, Math.round(c - s + Math.random() * 2 * s)); };
 const markSpeed = (r, op) => (op.chart.spd || 1) * r.mods.slow;
 const bouts = x => `${+x.toFixed(1)} bout${x === 1 ? '' : 's'}`;
 function newRunState() {

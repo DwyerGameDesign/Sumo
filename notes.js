@@ -98,7 +98,7 @@ function placeMark(n, others) {
 
 // ── phrases: 4–8 marks, numbered so you know the order, spaced so one finger can play every one
 function buildPhrase() {
-  const op = OPPd(), c = op.chart, d = c.d || 0, [lo, hi] = phraseLen(G.run, op), n = Math.round(rnd(lo, hi + .49));
+  const op = OPPd(), c = op.chart, d = c.d || 0, n = phraseRoll(G.run, op);
   const sp = markSpeed(G.run, op), gap = markGap(G.run, op), life = Math.max(.72, 1.5 / sp); // his tempo and pace, as your eye slows them
   const react = lerp(.32, .22, d), built = [];
   let T = G.now, prev = null, feints = 0;
