@@ -1009,13 +1009,17 @@ function drawIntro() {
   const na = easeOut((n - 1.0) / .3);
   if (na) txt(op.name, lerp(10, 52, na), y0 + 58, 62, { align: 'left', a: na, italic: false, font: SC, weight: 600 });
   if (pa) { ctx.fillStyle = op.look.mawashi; ctx.globalAlpha = .9 * na; ctx.fillRect(52, y0 + 84, 150 * clamp((n - 1.15) / .25), 5); ctx.globalAlpha = 1; } // his colour, as a printed rule
-  const ea = easeOut((n - 1.3) / .3); if (ea) txt(op.line, 52, y0 + 112, FS.s, { align: 'left', a: ea * .9 });
+  // as the practice tray rises over the plate, what his name means (and a wall's warning) lifts onto a strip just above it
+  const lift = n > GATE_T - .3 ? easeOut((n - GATE_T + .3) / .35) : 0, capH = op.wall ? 74 : 44, capY = trayTop() - capH - 6;
+  if (lift) { ctx.save(); ctx.globalAlpha = lift; slip(ctx, 30, capY, W - 60, capH); ctx.restore(); }
+  const lineY = lerp(y0 + 112, capY + 24, lift), wallY = lerp(y0 + 150, capY + 56, lift);
+  const ea = easeOut((n - 1.3) / .3); if (ea) txt(op.line, 52, lineY, FS.s, { align: 'left', a: ea * .9 });
   if (op.wall && ea) { // a wall: his seal, stamped in red, and what he wants
     const sx = W - 92, sy = y0 + 58, z = 1 + .8 * Math.max(0, 1 - (n - 1.3) / .2);
     ctx.save(); ctx.globalAlpha = ea; ctx.translate(sx, sy); ctx.scale(z, z); ctx.rotate(-.06);
     ctx.fillStyle = `rgb(${VERMILION.join(',')})`; ctx.fillRect(-30, -30, 60, 60);
     ctx.fillStyle = PIG.cream; ctx.font = `40px ${CAL}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('正', 0, 2); ctx.restore();
-    txt('he takes only clean strokes', 52, y0 + 150, FS.s, { align: 'left', a: ea, weight: 600, color: `rgb(${VERMILION.join(',')})` });
+    txt('he takes only clean strokes', 52, wallY, FS.s, { align: 'left', a: ea, weight: 600, color: `rgb(${VERMILION.join(',')})` });
   }
   if (G.gate || n > GATE_T) drawGate(n);
 }
