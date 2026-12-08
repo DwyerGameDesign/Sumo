@@ -13,6 +13,7 @@ const NQ = { ring: NQ0.ring.slice(), press: NQ0.press.slice() }; // this bout's,
 const NOTE_R = 46, DOT_R = 13;
 const N = { queue: [], id: 0, own: {}, last: null, demo: false };
 const LONG = { hold: 1, drag: 1, chain: 1, grip: 1, tsuppari: 1, charge: 1 };
+const TAP_HOLD = .28; // a tap or a slap held longer than this is a press, not a tap: a miss
 
 function notesReset(delay = 1.2) { G.notes = []; N.queue = []; N.own = {}; N.last = null; startPhase(delay); }
 function notesClear() { G.notes = G.notes.filter(n => n.state === 'done'); N.queue = []; N.own = {}; }
@@ -98,7 +99,7 @@ function placeMark(n, others) {
 // ── phrases: 4–8 marks, numbered so you know the order, spaced so one finger can play every one
 function buildPhrase() {
   const op = OPPd(), c = op.chart, d = c.d || 0, [lo, hi] = phraseLen(G.run, op), n = Math.round(rnd(lo, hi + .49));
-  const sp = markSpeed(G.run, op), gap = .8 / sp, life = Math.max(.72, 1.5 / sp); // his pace, as your eye slows it
+  const sp = markSpeed(G.run, op), gap = markGap(G.run, op), life = Math.max(.72, 1.5 / sp); // his tempo and pace, as your eye slows them
   const react = lerp(.32, .22, d), built = [];
   let T = G.now, prev = null, feints = 0;
   for (let i = 0; i < n; i++) {
@@ -156,6 +157,7 @@ function notesUpdate(dt) {
   for (const n of G.notes) {
     if (n.state === 'done') continue;
     if (n.held && n.type === 'hold') { n.hp = Math.min(1, n.hp + dt / n.dur); if (n.hp >= 1) { judge(n, 'perfect'); continue; } }
+    if (n.held && (n.type === 'ring' || n.type === 'tsuppari') && n0 - n.pressT > TAP_HOLD) { heldMiss(n, "tap, don't hold"); continue; }
     if (n.held && n.type === 'drag') {
       if (n.keyAuto) { n.prog = Math.min(1, n.prog + dt / (n.len / 300)); if (n.prog >= .95) { judge(n, n.pressQ); continue; } }
       if (n0 - n.pressT > n.dragT) { judge(n, 'miss'); continue; }
@@ -199,8 +201,12 @@ function notesDown(p, id) {
   const now = G.now;
   if (n.type === 'seal') { startThrow(); return; }
   if (n.type === 'feint') { n.tapped = true; judge(n, 'miss'); return; }
-  if (n.type === 'ring') { const d = Math.abs(now - n.tHit); judge(n, d < NQ.ring[0] ? 'perfect' : d < NQ.ring[1] ? 'good' : 'miss'); return; }
-  if (n.type === 'tsuppari') { tsuppariTap(n); return; }
+  if (n.type === 'ring') { // graded as you press, kept when you let go: held on, it's a miss
+    const d = Math.abs(now - n.tHit), q = d < NQ.ring[0] ? 'perfect' : d < NQ.ring[1] ? 'good' : 'miss';
+    if (q === 'miss') { judge(n, q); return; }
+    n.held = true; n.pressT = now; n.pressQ = q; N.own[id] = n; return;
+  }
+  if (n.type === 'tsuppari') { tsuppariTap(n); if (n.state !== 'done') { n.held = true; n.pressT = now; N.own[id] = n; } return; }
   if (n.type === 'swipe') { n.held = true; n.px = p.x; n.py = p.y; N.own[id] = n; return; }
   if (n.type === 'grip') { n.held = true; n.pressT = now; n.sum = 0; n.la = Math.atan2(p.y - n.y, p.x - n.x); N.own[id] = n; return; }
   if (n.type === 'chain') { n.held = true; n.pressT = now; n.got = 1; n.startQ = now - n.tHit < .2 ? 'perfect' : 'good'; N.own[id] = n; return; }
@@ -210,6 +216,7 @@ function notesDown(p, id) {
     n.held = true; n.pressT = now; n.pressQ = pressGrade(n); N.own[id] = n;
   }
 }
+function heldMiss(n, why) { if (!N.demo && typeof pop === 'function') pop(why, 'pl'); judge(n, 'miss'); }
 function tsuppariTap(n) {
   n.count--; n.slapT = G.now; SFX.slap(); buzz(8);
   if (n.count <= 0) judge(n, G.now <= n.perfBy ? 'perfect' : 'good');
@@ -268,7 +275,9 @@ function notesUp(p, id) {
   if (n.type === 'grip' && Math.abs(n.sum) < .4) { n.held = false; return; }
   if (n.type === 'chain' && n.got <= 1) { n.held = false; n.got = 0; return; }
   if (n.type === 'charge') { chargeRelease(n); return; }
-  if (n.type === 'hold') { n.held = false; return; } // let go early: it keeps what you've pressed out of it
+  if (n.type === 'ring') { judge(n, n.pressQ); return; }
+  if (n.type === 'tsuppari') { n.held = false; return; } // a slap landed; ready for the next
+  if (n.type === 'hold') { heldMiss(n, 'hold it till it\'s gone'); return; } // let go early: a miss
   judge(n, 'miss'); // let go too soon
 }
 // keyboard: space takes the most urgent tappable mark; arrows swipe, string, cut and grip

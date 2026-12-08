@@ -52,11 +52,11 @@ const MAWASHI_IDS = ['kaki', 'ai', 'beni', 'sumi', 'kin', 'shiro'];
 const UPGRADES = {
   start: { name: 'Morning chanko', kanji: '朝', costs: [20, 45, 90], text: lv => `start each scroll heavier (+.08)` },
   cap: { name: 'Big frame', kanji: '骨', costs: [15, 35, 70, 120], text: lv => `grow up to ${(1.3 + .12 * (lv + 1)).toFixed(2)} body` },
-  str: { name: 'Teppo pole', kanji: '押', costs: [20, 45, 80, 130, 190], text: lv => `strength ×${(1 + .1 * (lv + 1)).toFixed(1)}` },
-  eye: { name: 'Watching the elders', kanji: '見', costs: [25, 55, 100, 160], text: lv => `his marks ${6 * (lv + 1)}% slower` },
-  tech: { name: 'Suriashi', kanji: '摺', costs: [60, 140], text: lv => `shrug off ${lv + 1} more ${lv ? 'misses' : 'miss'} a phrase` },
+  str: { name: 'Teppo pole', kanji: '押', costs: [20, 45, 80, 130, 190], text: lv => `push ${bouts(READ.str * (lv + 1))} stronger` },
+  eye: { name: 'Watching the elders', kanji: '見', costs: [15, 35, 65, 110, 170, 250], text: lv => `tempo eased ${bouts(READ.eye * (lv + 1))}` },
+  tech: { name: 'Suriashi', kanji: '摺', costs: [30, 70, 130, 210], text: lv => `hits needed eased ${bouts(READ.tech * (lv + 1))}` },
   clinch: { name: 'Close grip', kanji: '組', costs: [70, 160], text: lv => `his phrases ${lv + 1} shorter` },
-  form: { name: 'Kata drills', kanji: '型', costs: [40, 90, 160], text: lv => `a good stroke weighs ${Math.round(100 * Math.pow(.8, lv + 1))}% of a miss` },
+  form: { name: 'Kata drills', kanji: '型', costs: [30, 70, 130, 210], text: lv => `clean demand eased ${bouts(READ.form * (lv + 1))}` },
   throw: { name: 'Throwing drills', kanji: '投', costs: [25, 60, 110], text: lv => `throw zone +15%, more power` },
   table: { name: 'Bigger table', kanji: '卓', costs: [80], text: () => `four dishes, not three` },
   reroll: { name: 'Second pot', kanji: '鍋', costs: [50], text: () => `one reroll per scroll` },
@@ -75,14 +75,14 @@ const BOONS = {
   momentum: { name: 'Momentum', kanji: '勢', max: 1, text: '8 in a row: half a step', apply: r => { r.mods.momentum = true; } },
   eye: { name: "Ancestors' eye", kanji: '眼', max: 2, text: 'timing windows +20%', apply: r => { r.mods.winK *= 1.2; } },
   cold: { name: 'Cold read', kanji: '読', max: 1, text: 'tapping a feint is forgiven', apply: r => { r.mods.coldRead = true; } },
-  hips: { name: 'Heavy hips', kanji: '腰', max: 3, text: 'he weighs 6% less', apply: r => { r.mods.hips += 1; } },
-  teppo: { name: 'Teppo slaps', kanji: '押', max: 3, text: 'strength +12%', apply: r => { r.mods.str += .12; } },
-  calm: { name: 'Still water', kanji: '緩', max: 2, text: 'his marks 8% slower', apply: r => { r.mods.slow *= .92; } },
-  suri: { name: 'Sliding feet', kanji: '摺', max: 1, text: 'shrug off one more miss a phrase', apply: r => { r.mods.slack += 1; } },
+  hips: { name: 'Heavy hips', kanji: '腰', max: 3, text: 'push half a bout stronger', apply: r => { r.mods.read.push += READ.hips; } },
+  teppo: { name: 'Teppo slaps', kanji: '押', max: 3, text: 'push half a bout stronger', apply: r => { r.mods.read.push += READ.teppo; } },
+  calm: { name: 'Still water', kanji: '緩', max: 2, text: 'his tempo eases half a bout', apply: r => { r.mods.read.tempo += READ.calm; r.mods.slow *= .96; } },
+  suri: { name: 'Sliding feet', kanji: '摺', max: 1, text: 'hits needed eased a bout', apply: r => { r.mods.read.need += READ.suri; } },
   clinch: { name: 'Close quarters', kanji: '組', max: 1, text: 'his phrases one shorter', apply: r => { r.mods.clinch += 1; } },
   ember: { name: 'Ember', kanji: '燠', max: 1, text: 'keep some spirit after a throw', apply: r => { r.mods.ember = 34; } },
   fury: { name: 'Fury', kanji: '怒', max: 2, text: 'spirit +20%', apply: r => { r.mods.spiritK *= 1.2; } },
-  clean: { name: 'Clean lines', kanji: '正', max: 2, text: 'good strokes weigh 15% less', apply: r => { r.mods.form *= .85; } },
+  clean: { name: 'Clean lines', kanji: '正', max: 2, text: 'clean demand eased half a bout', apply: r => { r.mods.read.strict += READ.clean; } },
 };
 const BOON_IDS = Object.keys(BOONS);
 
@@ -90,23 +90,47 @@ const BOON_IDS = Object.keys(BOONS);
 function baseMods() {
   const t = lvl('throw');
   return { winK: 1, spiritK: 1, perfSpiritK: 1, missSpirit: 6, envK: 1, forgive: 0, blackK: 1 + .15 * t, throwPow: .06 * t,
-    sweeps: 0, needleK: 1, spiritStart: 0, heels: false, palms: 0, momentum: false, coldRead: false, hips: 0, ember: 0,
-    str: 1 + .1 * lvl('str'), slow: 1 - .06 * lvl('eye'), slack: lvl('tech'), clinch: lvl('clinch'), form: Math.pow(.8, lvl('form')) };
+    sweeps: 0, needleK: 1, spiritStart: 0, heels: false, palms: 0, momentum: false, coldRead: false, ember: 0,
+    slow: 1 - .06 * lvl('eye'), clinch: lvl('clinch'),
+    read: { tempo: READ.eye * lvl('eye'), need: READ.tech * lvl('tech'), strict: READ.form * lvl('form'), push: READ.str * lvl('str') } };
 }
 
-// ───────────────────────────────── the matchup: his five levers against what you answer each with
-//   his marks per phrase   ← your clinch (shorter phrases)
-//   how many he needs      ← your technique (misses shrugged off)
-//   how fast they come     ← your eye (slower marks)
-//   his weight             ← your strength (push and throw him further)
-//   his power              ← your body (driven back less)
-//   how clean he wants it  ← your form (a good stroke weighs less against his spare)
-const leverage = (r, op) => r.mods.str / (op.weight * (1 - .06 * r.mods.hips)); // >1: he moves easily
-const footing = (r, op) => r.mass / (op.power || 1);                                   // >1: you hardly move
+// ───────────────────────────────── difficulty: every lever is a curve over the bout you've reached
+// None of it belongs to the man in front of you. Each lever climbs steeply up the banzuke, and what you've
+// built holds it back, counted in bouts (r.mods.read). A first scroll drowns around the third bout; a few
+// levels in the stable later, the third is comfortable and the fourth is the wall.
+//   curveAt(k, b) = end + (start - end) · e^(-b / fall): start at the first bout, closing on end; lower fall = steeper
+const CURVES = {
+  tempo:  { start: .95, end: .22, fall: 3 },             // s from one mark letting your finger go to the next one's moment
+  need:   { start: .6,  end: 1,   fall: 4 },             // share of a phrase that must land (the rest is his spare)
+  strict: { start: 0,   end: 1,   fall: 3 },             // what a good stroke costs against his spare (0 free, 1 a miss)
+  push:   { start: .34, end: .1,  fall: 4, free: true }, // how far a clean phrase drives him (1 = the straw from the centre).
+                                                         // free: what you've built can carry it below the first bout,
+                                                         // so a strong enough stable ends the first bout in one phrase
+};
+const WALL_BOUTS = 3; // a wall (every third bout) wants clean strokes as if he were this many bouts further up
+// bouts each level / dish holds a lever back
+const READ = { eye: .9, calm: .5, tech: .9, suri: 1, form: .9, clean: .5, str: .9, teppo: .5, hips: .5 };
+const curveAt = (k, b) => { const c = CURVES[k]; if (!c.free) b = Math.max(0, b); return c.end + (c.start - c.end) * Math.exp(-b / c.fall); };
+const effBout = (r, op, k) => (op.bout || 0) - ((r.mods.read && r.mods.read[k]) || 0);
+
+// the levers, and what answers each
+//   his tempo             ← your eye (Watching the elders · Still water)
+//   hits a phrase needs   ← your technique (Suriashi · Sliding feet)
+//   how clean he wants it ← your form (Kata drills · Clean lines)
+//   how far you push      ← your strength (Teppo pole · Teppo slaps · Heavy hips)
+//   marks per phrase      ← your clinch (shorter phrases)
+//   his power             ← your body (driven back less)
+const markGap = (r, op) => curveAt('tempo', effBout(r, op, 'tempo'));
+const tempo = (r, op) => Math.pow(CURVES.tempo.start / markGap(r, op), .75); // >1: he comes faster than at the foot
+const spareFor = (r, op, n) => Math.max(0, Math.floor(n * (1 - curveAt('need', effBout(r, op, 'need'))) + 1e-6)); // misses a phrase can take and still push
+const goodCost = (r, op) => curveAt('strict', effBout(r, op, 'strict') + (op.wall ? WALL_BOUTS : 0)); // what one good stroke eats of his spare
+const pushFor = (r, op) => curveAt('push', effBout(r, op, 'push'));
+const leverage = (r, op) => pushFor(r, op) / CURVES.push.start; // >1: he moves more easily than at the foot
+const footing = (r, op) => r.mass / (op.power || 1);            // >1: you hardly move
 const phraseLen = (r, op) => op.chart.n.map(n => Math.max(3, n - r.mods.clinch));
-const spareFor = (r, op, n) => Math.max(0, Math.floor(n * (1 - op.chart.need) + 1e-6)) + r.mods.slack; // misses a phrase can take and still push
-const goodCost = (r, op) => (op.chart.strict || 0) * r.mods.form; // what one good stroke eats of his spare
 const markSpeed = (r, op) => (op.chart.spd || 1) * r.mods.slow;
+const bouts = x => `${+x.toFixed(1)} bout${x === 1 ? '' : 's'}`;
 function newRunState() {
   const r = { mass: startMass(), boons: {}, tawara: 0, rerolled: false, envRun: 0, mods: baseMods(),
     meter: META.equip.meter in METERS && lvl(META.equip.meter) ? META.equip.meter : 'pendulum',

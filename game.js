@@ -351,7 +351,7 @@ function startClash() {
   const R = G.run, bad = miss + good * goodCost(R, op), over = bad - (ph.spare || 0), acc = (perf + .6 * good) / Math.max(1, T.length);
   if (over <= 0) {
     const flawless = perf === T.length;
-    delta = (.18 + .16 * acc) * (flawless ? 1.25 : 1) * leverage(R, op);
+    delta = pushFor(R, op) * (.55 + .45 * acc) * (flawless ? 1.25 : 1); // how far the run's push curve says, as clean as you played it
     kind = flawless ? 'flawless' : 'push';
   } else {
     delta = -Math.max(.2, .3 + .08 * (over - 1) - .015 * (perf + good)) / footing(R, op);
@@ -1029,7 +1029,7 @@ function drawGate(n) {
   txt(op.name, 44, y + 40, 30, { align: 'left', italic: false, font: SC, weight: 600 });
   // how he measures up against you: 重 his weight vs your strength, 力 his power vs your body, 速 his pace vs your eye
   const pips = (lab, r, x) => { const v = clamp(Math.round((r - .85) / .2) + 1, 1, 5); txt(lab, x, y + 80, 26, { font: CAL, italic: false, a: .85 }); for (let i = 0; i < 5; i++) blot(ctx, x + 24 + i * 12, y + 81, i < v ? 4.5 : 2.6, i < v ? (v >= 4 ? .95 : .8) : .25, 0, 1, i + v * 5); };
-  const R = G.run; pips('重', 1 / leverage(R, op), W - 392); pips('力', 1 / footing(R, op), W - 300); pips('速', markSpeed(R, op), W - 208);
+  const R = G.run; pips('重', 1 / leverage(R, op), W - 392); pips('力', 1 / footing(R, op), W - 300); pips('速', tempo(R, op), W - 208);
   { const gc = goodCost(R, op), v = gc < .05 ? 0 : clamp(Math.ceil(gc * 5), 1, 5), x = W - 116; // 正: how much a good stroke costs you against him
     txt('正', x, y + 80, 26, { font: CAL, italic: false, a: .85, color: op.wall ? `rgb(${VERMILION.join(',')})` : undefined });
     for (let i = 0; i < 5; i++) blot(ctx, x + 24 + i * 12, y + 81, i < v ? 4.5 : 2.6, i < v ? (v >= 4 ? .95 : .8) : .25, 0, 1, i + v * 5 + 40); }
