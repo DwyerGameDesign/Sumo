@@ -3,7 +3,6 @@
 // Types: ring (tap as it closes) · swipe (stroke through it the way the brush points) · hold (press and keep pressing till it's gone)
 //        drag (press, then follow the stroke) · tsuppari (tap it N times) · chain (one stroke through the dots)
 //        feint (leave it alone) · grip (trace once round it) · salt (cut the flung bundle) · charge (press, release as the rings meet)
-//        seal (the throw).
 // A phrase is laid out by when each mark must be acted on and how long it ties up your one finger,
 // so the next mark never needs you before the last one has let you go.
 'use strict';
@@ -16,7 +15,7 @@ const LONG = { hold: 1, drag: 1, chain: 1, grip: 1, tsuppari: 1, charge: 1 };
 const TAP_HOLD = .28; // a tap or a slap held longer than this is a press, not a tap: a miss
 
 function notesReset(delay = 1.2) { G.notes = []; N.queue = []; N.own = {}; N.last = null; startPhase(delay); }
-function notesClear() { G.notes = G.notes.filter(n => n.state === 'done'); N.queue = []; N.own = {}; }
+function notesClear() { for (const n of G.notes) if (n.state !== 'done') { n.state = 'done'; n.cut = true; } G.notes = G.notes.filter(n => !n.cut); N.queue = []; N.own = {}; } // cut marks stay 'done' so a loop already walking them skips them
 function notesResume(delay = .7) { startPhase(delay); }
 
 const field = () => N.demo && G.gateField ? G.gateField : { x0: 64, x1: W - 64, y0: LAY.fieldY0 + 56, y1: LAY.fieldY1 - 28 };
@@ -86,7 +85,6 @@ function placeMark(n, others) {
     x = clamp(x, F.x0, F.x1); y = clamp(y, F.y0, F.y1);
     if (!shapeAt(n, x, y, F)) continue;
     const pts = markPts(n);
-    if (!N.demo && G.spirit >= 60 && pts.some(p => Math.hypot(p[0] - LAY.seal.x, p[1] - LAY.seal.y) < LAY.seal.r + NOTE_R + 30)) continue;
     const t0 = n.tHit - n.lead, t1 = n.tHit + n.tail + n.busy;
     const clash = others.some(o => o.tHit - o.lead < t1 + .25 && o.tHit + o.tail + o.busy > t0 - .25 && markPts(o).some(p => pts.some(q => Math.hypot(p[0] - q[0], p[1] - q[1]) < 128)));
     if (!clash) return true;
@@ -131,7 +129,7 @@ function buildPhrase() {
 // ── sidestep (henka): a tagged mark jumps to a clear spot a moment before it's due
 const HENKA = { chance: .34, before: .3, beforeK: .4, dist: [110, 160], extra: .12, types: { ring: 1, hold: 1, charge: 1, tsuppari: 1, swipe: 1, grip: 1, feint: 1 } };
 function sidestep(n) {
-  const F = field(), ox = n.x, oy = n.y, live = G.notes.filter(o => o !== n && o.state !== 'done' && o.type !== 'seal');
+  const F = field(), ox = n.x, oy = n.y, live = G.notes.filter(o => o !== n && o.state !== 'done');
   n.henka.done = true;
   for (let t = 0; t < 20; t++) {
     const a = Math.random() * Math.PI * 2, d = rnd(HENKA.dist[0], HENKA.dist[1]), x = ox + Math.cos(a) * d, y = oy + Math.sin(a) * d;
@@ -143,7 +141,7 @@ function sidestep(n) {
 // fading ink: what's left of a mark as it comes in (pressed marks show in full again)
 const FADE = [.45, .75], FADE_MIN = .3; // share of its approach where it starts to fade, and where it's gone; never sooner than FADE_MIN s
 function inkVis(n, fade) {
-  if (!fade || n.held || n.type === 'salt' || n.type === 'seal') return 1;
+  if (!fade || n.held || n.type === 'salt') return 1;
   const A = n.A || 1, t = G.now - n.t0, t0 = Math.max(FADE[0] * A, FADE_MIN), t1 = Math.max(FADE[1] * A, t0 + .2); // quick marks still get a look
   return t < t0 ? 1 : t > t1 ? 0 : 1 - (t - t0) / (t1 - t0);
 }
@@ -176,10 +174,6 @@ function notesUpdate(dt) {
   if (G.scene === 'bout' && G.ph && G.ph.kind === 'input') {
     if (!G.ph.built && n0 >= G.ph.at) buildPhrase();
     while (N.queue.length && N.queue[0].at <= n0) spawn(N.queue.shift());
-    // the seal: spirit full → a red seal waits in the corner of the field
-    const seal = G.notes.find(n => n.type === 'seal');
-    if (G.spirit >= 100 && !seal) { G.notes.push({ id: ++N.id, type: 'seal', x: LAY.seal.x, y: LAY.seal.y, t0: n0, tHit: Infinity, end: Infinity, state: 'live' }); teach('seal', 'spirit full — tap the red seal to throw him'); }
-    if (G.spirit < 100 && seal) G.notes = G.notes.filter(n => n !== seal);
   }
   for (const n of G.notes) {
     if (n.state === 'done') continue;
@@ -198,7 +192,7 @@ function notesUpdate(dt) {
   }
   G.notes = G.notes.filter(n => n.state !== 'done' || n0 - n.tEnd < .55);
   // the phrase is spent: every mark judged → the clash plays out above
-  if (G.scene === 'bout' && G.ph && G.ph.kind === 'input' && G.ph.built && !N.queue.length && !G.notes.some(n => n.state !== 'done' && n.type !== 'seal') && G.ph.tally.length >= G.ph.len) startClash();
+  if (G.scene === 'bout' && G.ph && G.ph.kind === 'input' && G.ph.built && !N.queue.length && !G.notes.some(n => n.state !== 'done') && G.ph.tally.length >= G.ph.len) startClash();
 }
 
 function judge(n, q) {
@@ -220,14 +214,12 @@ const worse = (a, b) => a === 'miss' || b === 'miss' ? 'miss' : a === 'good' || 
 function hits(n, p) {
   if (n.state === 'done' || n.held || n.type === 'salt') return false;
   if (n.type === 'chain') return Math.hypot(p.x - n.dots[0][0], p.y - n.dots[0][1]) < DOT_R + 38;
-  const r = n.type === 'seal' ? LAY.seal.r + 24 : NOTE_R + 30;
-  return Math.hypot(p.x - n.x, p.y - n.y) < r;
+  return Math.hypot(p.x - n.x, p.y - n.y) < NOTE_R + 30;
 }
 function notesDown(p, id) {
-  const c = G.notes.filter(n => hits(n, p)).sort((a, b) => (b.type === 'seal') - (a.type === 'seal') || (a.type === 'feint') - (b.type === 'feint') || a.tHit - b.tHit), n = c[0];
+  const c = G.notes.filter(n => hits(n, p)).sort((a, b) => (a.type === 'feint') - (b.type === 'feint') || a.tHit - b.tHit), n = c[0];
   if (!n) { N.own[id] = { free: true, px: p.x, py: p.y, trail: [[p.x, p.y]], cross: new Set() }; return; } // a free stroke: it can still cut the salt
   const now = G.now;
-  if (n.type === 'seal') { startThrow(); return; }
   if (n.type === 'feint') { n.tapped = true; judge(n, 'miss'); return; }
   if (n.type === 'ring') { // graded as you press, kept when you let go: held on, it's a miss
     const d = Math.abs(now - n.tHit), q = d < NQ.ring[0] ? 'perfect' : d < NQ.ring[1] ? 'good' : 'miss';
@@ -311,7 +303,7 @@ function notesUp(p, id) {
 // keyboard: space takes the most urgent tappable mark; arrows swipe, string, cut and grip
 const urgent = types => G.notes.filter(n => n.state !== 'done' && !n.held && (types.includes(n.type) || (types.includes('ring') && disguised(n)))).sort((a, b) => a.tHit - b.tHit)[0];
 function notesKeyDown() {
-  const n = urgent(['ring', 'hold', 'drag', 'charge', 'tsuppari', 'seal']);
+  const n = urgent(['ring', 'hold', 'drag', 'charge', 'tsuppari']);
   if (!n) return;
   if (n.type === 'drag') { notesDown({ x: n.x, y: n.y }, 'key'); if (n.held) n.keyAuto = true; return; }
   notesDown({ x: n.x, y: n.y }, 'key');
@@ -340,7 +332,7 @@ function drawNotes() {
   const now = G.now;
   // strokes first (they sit under everything), then the rest, latest on the bottom
   const under = n => n.type === 'drag' || n.type === 'chain';
-  const order = G.notes.slice().sort((a, b) => (a.type === 'seal') - (b.type === 'seal') || under(b) - under(a) || b.tHit - a.tHit);
+  const order = G.notes.slice().sort((a, b) => under(b) - under(a) || b.tHit - a.tHit);
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   const fade = !N.demo && G.scene === 'bout' && hasAbil(OPPd(), 'fade');
   for (const n of order) {
@@ -422,9 +414,6 @@ function drawNotes() {
       blot(ctx, 0, 0, 22, .92, 0, 1, n.id); blot(ctx, 0, -20, 9, .92, 0, 1, n.id + 1);
       ctx.fillStyle = 'rgb(243,237,223)'; for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.arc(Math.cos(i * 2.4) * 10, Math.sin(i * 2.4) * 10 + 3, 2.6, 0, 7); ctx.fill(); }
       ctx.restore(); numAt(n, x - 34, y - 34, 1);
-    } else if (n.type === 'seal') {
-      const z = 2.2 * LAY.seal.r * (1 + .06 * Math.sin(now * 9)), s = ST.seals['投'];
-      paperWash(n.x, n.y, 100, 100, .6); ctx.drawImage(s.c, n.x - z / 2, n.y - z / 2, z, z);
     }
   }
 }

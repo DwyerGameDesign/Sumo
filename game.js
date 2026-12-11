@@ -319,21 +319,41 @@ const contact = () => [W / 2 + G.posE * LAY.travel, LAY.ringY - 125];
 // every mark lands in the phrase's tally; the ring above only strains. The clash spends it all at once.
 function noteResult(q, n) {
   const [cx, cy] = contact(), ph = G.ph, M = G.run.mods;
-  if (ph && ph.kind === 'input') ph.tally.push({ q, type: n.type, t: G.now });
+  const live = ph && ph.kind === 'input';
+  if (live) ph.tally.push({ q, type: n.type, t: G.now });
   if (q === 'miss') {
     G.spirit = Math.max(0, G.spirit - M.missSpirit); G.combo = 0; G.lastMissT = G.now; G.bout.miss++;
     if (ph) ph.lean -= 9;
     G.shake = 4; buzz(30); SFX.thud(); splat(cx - 30, cy + 10, 3, .5);
+    if (live) checkBreak(ph);
     return;
   }
   const perfect = q === 'perfect';
   G.combo++;
+  const sp0 = G.spirit;
   G.spirit = Math.min(100, G.spirit + (perfect ? 8 * M.perfSpiritK : 4) * M.spiritK * heavyK(G.run.mass));
+  if (sp0 < 100 && G.spirit >= 100) teach('spirit-full', 'spirit full — drive him to the straw to throw him');
   if (M.momentum && G.combo % 8 === 0) { G.pos = Math.min(.95, G.pos + .07); pop('momentum', 'pl'); } // never quite over the straw on its own
   G.lastHitT = G.now; if (ph) ph.lean += perfect ? 5 : 3;
   if (perfect) { G.bout.perfect++; pluck(Math.min(10, 3 + (G.combo % 8))); } else pluck(3, .35);
   SFX.slap(); G.shake = perfect ? 3 : 1.5; buzz(perfect ? 20 : 10);
   if (G.combo && G.combo % 10 === 0) pop(`${G.combo} unbroken`, 'pl', true);
+  if (live && q === 'good') checkBreak(ph);
+}
+// what the phrase has cost you so far against his allowance: a miss is one, a good what he charges for it
+const phraseBad = (ph, gc = goodCost(G.run, OPPd())) => ph.tally.reduce((s, t) => s + (t.q === 'miss' ? 1 : t.q === 'good' ? gc : 0), 0);
+// past his allowance the phrase breaks there and then: the marks still to come are gone and he drives you back
+function checkBreak(ph) {
+  if (ph.broke != null || !ph.built) return false;
+  const left = (ph.spare || 0) - phraseBad(ph);
+  if (left < -1e-6) {
+    ph.broke = ph.tally.length - 1; ph.brokeQ = ph.tally[ph.broke].q;
+    notesClear(); G.hint = null;
+    pop('broken', 'pl', true);
+    startClash(); return true;
+  }
+  if (left < 1 - 1e-6 && ph.tally.length < ph.len) teach('last-spare', 'one more slip and he drives you back');
+  return false;
 }
 
 // ── phases: an input phrase (the marks), then the clash (the ring takes the screen and the phrase resolves)
@@ -363,7 +383,7 @@ function startClash() {
   ph.kind = 'clash'; ph.t0 = G.now; ph.perf = perf; ph.good = good; ph.miss = miss;
   G.clash = { t0: G.now, from, to, delta, kind, esc, win: delta > 0, fx: W / 2 + lerp(from, to, .4) * LAY.travel, hit: false, ended: false,
     by: T.some(t => t.q === 'miss' && ['drag', 'hold', 'charge', 'grip'].includes(t.type)) ? 'force' : 'push' };
-  G.notes = G.notes.filter(n => n.type !== 'seal'); G.hint = null;
+  if (G.hint && G.now - G.hint.t > 1) G.hint = null; // a lesson just given gets to finish
   SFX.drum(.7); SFX.roll(CLASH.impact * .9);
 }
 function clashUpdate() {
@@ -386,8 +406,11 @@ function clashUpdate() {
     }
   }
   if (C.hit && !C.ended && t >= CLASH.impact + (Math.abs(C.to) >= 1 ? .95 : .5)) { C.ended = true; checkEnd(); if (G.scene !== 'bout') return; }
-  if (t >= CLASH.dur) { G.clash = null; startPhase(.25); }
+  if (t >= CLASH.dur) { G.clash = null; if (throwReady(C)) startThrow(); else startPhase(.25); }
 }
+// the throw comes on its own: spirit full, and a won clash has him at the straw
+const THROW_EDGE = .6;
+const throwReady = C => C.win && G.scene === 'bout' && G.pos >= THROW_EDGE && G.pos < 1 && G.spirit >= 100;
 // how far into the clash's camera move we are: lean in, hold through the step, ease back out
 function camEnv() {
   if (!G.clash && !(G.scene === 'result' && RS.cam)) return 0;
@@ -453,7 +476,7 @@ function leaveStable() {
   go(() => { newRun(); G.scene = 'loading'; runQueue([...figTasks('pl'), ...figTasks('opp')], () => go(startIntro)); });
 }
 
-// throw: the red seal opens the meter you wear. Each one: an aim updater, a press, a release, a draw.
+// throw: with spirit full, a won clash that leaves him at the straw opens the meter you wear. Each one: an aim updater, a press, a release, a draw.
 // Out of passes (or overdrawn) and he slips your grip.
 const THROW_SWEEPS = 4;
 const grade = (d, z) => d < z.black ? [1, 'perfect'] : d < z.grey ? [.7, 'clean'] : [.2, 'off balance'];
@@ -734,7 +757,14 @@ function drawTally(ce, cam) {
   const C = G.clash, ct = C ? G.now - C.t0 : -1, n = ph.len, sp = 30, y = LAY.tallyY, x0 = W / 2 - (n - 1) * sp / 2;
   const [tx, ty] = toScreen(W / 2 + G.posE * LAY.travel, LAY.ringY - 120, cam);
   const fadeIn = clamp((G.now - ph.t0) / .3);
-  if (!C) paperWash(W / 2, y, (n * sp) / 2 + 40, 20, .8 * fadeIn);
+  const spare = ph.spare || 0, gc = goodCost(G.run, OPPd()), bad = phraseBad(ph, gc);
+  if (!C) {
+    paperWash(W / 2, y, (n * sp) / 2 + 40, 20, .8 * fadeIn);
+    if (ph.built && spare - bad < 1 - 1e-6) { // one more slip breaks it: the wash blushes
+      ctx.save(); ctx.globalAlpha = fadeIn * (.1 + .06 * Math.sin(G.now * 7)); ctx.fillStyle = `rgb(${VERMILION.join(',')})`;
+      ctx.beginPath(); ctx.ellipse(W / 2, y, (n * sp) / 2 + 30, 18, 0, 0, 7); ctx.fill(); ctx.restore();
+    }
+  }
   const esc = stakes(G.clashN || 0);
   if (!C && esc > 1 && ph.len) { // the stakes, stamped beside the tally as the phrase opens
     const age = G.now - (ph.builtT || ph.t0), z = 1 + 1.2 * Math.max(0, 1 - age / .3), hot = esc >= 2;
@@ -742,8 +772,6 @@ function drawTally(ce, cam) {
     ctx.globalAlpha = fadeIn * clamp(age * 6); ctx.font = `600 ${hot ? 32 : 27}px ${SC}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.fillStyle = hot ? `rgb(${VERMILION.join(',')})` : PIG.sumi; ctx.fillText('×' + +esc.toFixed(2), 0, 0); ctx.restore();
   }
-  const spare = ph.spare || 0, gc = goodCost(G.run, OPPd());
-  const bad = ph.tally.reduce((s, t) => s + (t.q === 'miss' ? 1 : t.q === 'good' ? gc : 0), 0);
   if (!C && spare) { // the misses he'll let go, as faint strokes waiting beside the tally; a good he's strict about eats part of one
     const left = Math.max(0, spare - bad);
     ctx.save(); ctx.strokeStyle = `rgb(${INK})`; ctx.lineCap = 'round'; ctx.lineWidth = 4;
@@ -754,20 +782,22 @@ function drawTally(ce, cam) {
   for (let i = 0; i < n; i++) {
     const r = ph.tally[i]; let x = x0 + i * sp, yy = y, s = 1, a = fadeIn;
     if (C) { // gather, then fly into the contact point and vanish on impact
-      const f = clamp((ct - .08 - i * .04) / (CLASH.impact - .12)), e = f * f;
+      const hold = ph.broke != null ? .28 : .08; // a broken phrase holds a beat, so you see which mark did it
+      const f = clamp((ct - hold - i * .04) / (CLASH.impact - hold - .04)), e = f * f;
       if (ct >= CLASH.impact) continue;
       x = lerp(x, tx, e); yy = lerp(y, ty, e) - Math.sin(f * Math.PI) * 60; s = 1 - .5 * e;
     }
-    if (!r) { const pi = C ? 1 : backOut((G.now - (ph.builtT || ph.t0) - i * .06) / .22); if (pi > 0) inkRing(x, yy, 9 * pi, 2, .45 * a); continue; }
-    const age = G.now - r.t, pop = 1 + .6 * Math.max(0, 1 - age / .2);
+    if (!r) { if (C) continue; const pi = backOut((G.now - (ph.builtT || ph.t0) - i * .06) / .22); if (pi > 0) inkRing(x, yy, 9 * pi, 2, .45 * a); continue; } // a broken phrase's unplayed marks are gone
+    const brk = ph.broke === i, age = G.now - r.t, pop = (1 + .6 * Math.max(0, 1 - age / .2)) * (brk ? 1.5 + .15 * Math.sin(G.now * 14) : 1);
+    if (brk) { ctx.save(); ctx.globalAlpha = a * .3; ctx.fillStyle = `rgb(${VERMILION.join(',')})`; ctx.beginPath(); ctx.arc(x, yy, 17 * s * pop, 0, 7); ctx.fill(); ctx.restore(); } // the mark that broke it
     if (r.q === 'miss') { // a miss he lets go is struck in ink; past that, in red
-      const spared = missN++ < spare;
+      const spared = missN++ < spare && !brk;
       ctx.save(); ctx.globalAlpha = a * (spared ? .55 : 1); ctx.strokeStyle = spared ? `rgb(${INK})` : `rgb(${VERMILION.join(',')})`; ctx.lineCap = 'round'; ctx.lineWidth = 5 * s;
       const d = 9 * s * pop; ctx.beginPath(); ctx.moveTo(x - d, yy - d); ctx.lineTo(x + d, yy + d); ctx.moveTo(x + d, yy - d); ctx.lineTo(x - d, yy + d); ctx.stroke(); ctx.restore();
     } else {
       blot(ctx, x, yy, (r.q === 'perfect' ? 10 : 7) * s * pop, .9 * a, 0, 1, i + 60);
       if (r.q === 'good' && gc > .05) { // he counts it against you: a thin red cut through the blot
-        ctx.save(); ctx.globalAlpha = a * Math.min(1, .35 + gc * .65); ctx.strokeStyle = `rgb(${VERMILION.join(',')})`; ctx.lineCap = 'round'; ctx.lineWidth = 3 * s;
+        ctx.save(); ctx.globalAlpha = a * (brk ? 1 : Math.min(1, .35 + gc * .65)); ctx.strokeStyle = `rgb(${VERMILION.join(',')})`; ctx.lineCap = 'round'; ctx.lineWidth = (brk ? 4.5 : 3) * s;
         const d = 10 * s * pop; ctx.beginPath(); ctx.moveTo(x - d, yy + d * .6); ctx.lineTo(x + d, yy - d * .6); ctx.stroke(); ctx.restore();
       }
     }
@@ -784,7 +814,7 @@ function drawLetterbox(ce, bandY) {
 // what the phrase was worth, called over the ring as the step lands
 function drawVerdict(ce, bandY) {
   const C = G.clash, t = G.now - C.t0, ph = G.ph, y0 = bandY + 54;
-  const words = { flawless: ['一気', 'in one breath'], push: ['寄り', 'he gives ground'], broken: ['崩れ', 'driven back'] }[C.kind];
+  const words = { flawless: ['一気', 'in one breath'], push: ['寄り', 'he gives ground'], broken: ['崩れ', ph && ph.brokeQ === 'good' ? 'too loose — he wants clean strokes' : 'one miss too many'] }[C.kind];
   const red = !C.win, col = red ? `rgb(${VERMILION.join(',')})` : undefined;
   // before the hit: the tally read out
   if (t >= CLASH.impact) {
@@ -793,8 +823,9 @@ function drawVerdict(ce, bandY) {
     ctx.globalAlpha = a; ctx.font = `68px ${CAL}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = red ? `rgb(${VERMILION.join(',')})` : PIG.sumi; ctx.fillText(words[0], 0, 0); ctx.restore();
     label(words[1], W / 2, y0 + 62, FS.m, { a, weight: 600, color: col, mark: !red });
-    const edge = C.to <= -1 ? 'out of the ring' : C.to >= 1 ? 'he goes over the straw' : C.to <= -.66 ? 'your heel is on the straw' : C.to >= .66 ? 'his heel is on the straw' : '';
-    if (edge) txt(edge, W / 2, y0 + 104, FS.s, { a: a * (.65 + .35 * Math.sin(G.now * 12)), weight: 600, color: C.to < 0 ? `rgb(${VERMILION.join(',')})` : undefined });
+    const thr = throwReady(C);
+    const edge = C.to <= -1 ? 'out of the ring' : C.to >= 1 ? 'he goes over the straw' : thr ? 'he\'s at the straw — throw!' : C.to <= -.66 ? 'your heel is on the straw' : C.to >= .66 ? 'his heel is on the straw' : '';
+    if (edge) txt(edge, W / 2, y0 + 104, thr ? FS.m : FS.s, { a: a * (.65 + .35 * Math.sin(G.now * 12)), weight: 600, color: C.to < 0 || thr ? `rgb(${VERMILION.join(',')})` : undefined });
   }
   ringTrack(y0 + 140, ce * clamp((t - .1) / .25), C);
 }
@@ -824,7 +855,14 @@ function drawHUD() {
     ctx.fillStyle = PIG.sumi; ctx.font = `${ks}px ${CAL}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     [...op.kanji].forEach((c, i) => ctx.fillText(c, cx, y0 + 20 + ks * .55 + i * ks * 1.04)); }
   // spirit: three pips at the head of the scroll
-  if (ce < .05) for (let i = 0; i < 3; i++) { const f = Math.max(0, Math.min(1, G.spirit / (100 / 3) - i)); blot(ctx, W / 2 + (i - 1) * 34, 40, 4 + 7 * f, .35 + .6 * f, 0, 1, i + 30); }
+  if (ce < .05) {
+    if (G.spirit >= 100 && G.scene === 'bout') { // full: the pips glow red, waiting for him to reach the straw
+      ctx.save(); ctx.globalAlpha = .28 + .14 * Math.sin(n * 6); ctx.fillStyle = `rgb(${VERMILION.join(',')})`;
+      for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(W / 2 + (i - 1) * 34, 40, 15, 0, 7); ctx.fill(); }
+      ctx.restore();
+    }
+    for (let i = 0; i < 3; i++) { const f = Math.max(0, Math.min(1, G.spirit / (100 / 3) - i)); blot(ctx, W / 2 + (i - 1) * 34, 40, 4 + 7 * f, .35 + .6 * f, 0, 1, i + 30); }
+  }
   // the unbroken chain of marks
   if (G.combo >= 3 && G.scene === 'bout' && !ce) txt(String(G.combo), 30, 42, 40, { align: 'left', font: SC, italic: false, weight: 600, a: .85 });
   // first-time instruction
