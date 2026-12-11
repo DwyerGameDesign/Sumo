@@ -47,6 +47,7 @@ function champFor(runSeed, bout) {
 }
 
 // the ladder: what each bout teaches. After the last, every opponent draws from all of it.
+const CORE = ['ring', 'swipe']; // the heart of it: every bout has them; the rest come and go
 const UNLOCK = [['ring', 'swipe'], ['hold'], ['drag'], ['tsuppari'], ['chain'], ['feint'], ['grip'], ['salt'], ['charge']];
 const MECH_NAME = { ring: 'tap', swipe: 'swipe', hold: 'hold', drag: 'stroke', tsuppari: 'barrage', chain: 'string', feint: 'feint', grip: 'grip', salt: 'salt', charge: 'charge' };
 const MECH_W = { ring: 4, swipe: 3, hold: 2.5, drag: 2.5, tsuppari: 2.2, chain: 2.2, feint: 1.1, grip: 2.2, salt: 2.2, charge: 2.2 };
@@ -108,17 +109,12 @@ function genOpponent(runSeed, bout, used = new Set()) {
     throwSpd: L(1.5, 2.4) * (1 + j()), d,
   };
 
-  // his marks: what this bout teaches, plus some of what came before
+  // his marks: the core (tap and swipe, every bout), what this bout teaches, and a little of what came before to mix it up
   const newMechs = UNLOCK[bout] ? UNLOCK[bout].slice() : [];
   const old = UNLOCK.slice(0, Math.min(bout, UNLOCK.length)).flat();
-  let mechs;
-  if (bout === 0) mechs = ['ring', 'swipe'];
-  else {
-    const want = (newMechs.length ? 1 : 2) + Math.floor(R() * 3), pool = old.slice(), pickd = [];
-    while (pickd.length < want && pool.length) pickd.push(pool.splice(Math.floor(R() * pool.length), 1)[0]);
-    mechs = [...UNLOCK.flat().filter(m => pickd.includes(m)), ...newMechs]; // in ladder order, the new ones last
-  }
-  if (!mechs.includes('ring')) mechs.unshift('ring'); // the tap is the core of it: every bout has them
+  const want = (newMechs.length ? 0 : 1) + Math.floor(R() * 3), pool = old.filter(m => !CORE.includes(m)), pickd = [];
+  while (pickd.length < want && pool.length) pickd.push(pool.splice(Math.floor(R() * pool.length), 1)[0]);
+  const mechs = [...UNLOCK.flat().filter(m => CORE.includes(m) || pickd.includes(m)), ...newMechs.filter(m => !CORE.includes(m))]; // in ladder order, the new ones last
   if (champ && champ.abil.includes('disguise') && !mechs.includes('feint')) mechs.push('feint'); // nothing to disguise without them
   chart.mix = {}; for (const m of mechs) chart.mix[m] = MECH_W[m] * (newMechs.includes(m) ? 1.6 : 1);
   if (champ && champ.abil.includes('disguise')) chart.mix.feint = Math.max(chart.mix.feint, 2.5);
